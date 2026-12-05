@@ -103,7 +103,7 @@ class LivePlot:
         )
 
         # Thread safety
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
 
     # ──────────────────────────────────────────────────────
     # Series Management
@@ -135,6 +135,8 @@ class LivePlot:
     def update(self, name_or_value, value=None, color=None) -> np.ndarray:
         """
         Push data and render. Returns canvas (numpy array).
+
+        The returned array is reused by the next render: ``.copy()`` it to keep a frame.
 
         Flexible signatures:
             plot.update(42.0)                   # single value, auto-series
@@ -197,11 +199,12 @@ class LivePlot:
     def _display_and_handle(self, img: np.ndarray) -> bool:
         """Show image, handle frame timing and keyboard. Returns True on quit."""
         self._ensure_window()
-        cv2.imshow(self._window_name, img)
-
-        # Record if active
-        if self._recorder.is_recording:
-            self._recorder.write_frame(img)
+        # canvas is reused by every render; hold the lock so another thread's
+        # update() can't draw into it while we show/record it
+        with self._lock:
+            cv2.imshow(self._window_name, img)
+            if self._recorder.is_recording:
+                self._recorder.write_frame(img)
 
         # Frame pacing + keyboard
         key = self._timer.tick()
