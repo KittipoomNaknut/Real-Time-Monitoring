@@ -223,3 +223,21 @@ def test_format_number_has_no_negative_zero():
     assert _format_number(-0.5) == "-0.500"
     assert _format_number(-12.34) == "-12.3"
     assert _format_number(1234.5) == "1234"
+
+
+def test_time_axis_ticks_read_like_a_clock():
+    from live_plot.renderer import _format_seconds, _nice_time_step
+
+    assert _nice_time_step(300 / 5) == 60  # 5-minute window -> 1-minute ticks, not 100 s
+    assert _nice_time_step(10 / 5) == 2
+    assert _nice_time_step(1800 / 5) == 600
+    assert _nice_time_step(0.3) == 0.5
+    assert [_format_seconds(s) for s in (0.25, 12.5, 60, 100, 123.456, 3600, 5400)] == [
+        "250ms",
+        "12.5s",
+        "1m",
+        "1m40s",
+        "2m3.5s",
+        "1h",
+        "1h30m",
+    ]
