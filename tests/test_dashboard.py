@@ -98,3 +98,14 @@ def test_dashboard_hidpi(monkeypatch):
     np.testing.assert_array_equal(img[ch:, 2 * cw :], plots[5].canvas)
     assert dash._recorder._width == 3 * cw
     dash.close()
+
+
+def test_a_key_toggles_every_cell(grid):
+    from live_plot import AutoScaleMode
+
+    dash, plots = grid
+    plots[0]._config.auto_scale = AutoScaleMode.AUTO  # mixed: one auto, rest fixed
+    dash._handle_key(ord("a"))
+    assert all(p._config.auto_scale == AutoScaleMode.FIXED for p in plots)
+    dash._handle_key(ord("a"))
+    assert all(p._config.auto_scale != AutoScaleMode.FIXED for p in plots)

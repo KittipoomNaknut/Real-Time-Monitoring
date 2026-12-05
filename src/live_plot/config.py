@@ -130,6 +130,9 @@ class PlotConfig:
     y_max: float = 100.0
     auto_scale: AutoScaleMode = AutoScaleMode.FIXED
     auto_scale_padding: float = 0.1
+    y_min_span: float = 0.0  # auto-scale never zooms in closer than this range (hides noise)
+    y_floor: float | None = None  # auto-scale never goes below / above these
+    y_ceil: float | None = None
     smooth_auto_scale: bool = True  # animate y-axis transitions
     auto_scale_speed: float = 0.15  # lerp factor (0=frozen, 1=instant)
 
