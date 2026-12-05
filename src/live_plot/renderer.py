@@ -215,27 +215,18 @@ class Renderer:
         else:
             y_coords = py + y_norm * ph
 
-        # NaN-safe point array
+        # Split into NaN-free runs (vectorized) and draw them in one call
         valid = ~np.isnan(data)
-        y_draw = np.where(valid, y_coords, 0)
-        points = np.column_stack((x_coords, y_draw)).astype(np.int32)
-
-        # Segment by NaN gaps
-        segments = []
-        seg: list = []
-        for i in range(n):
-            if valid[i]:
-                seg.append(points[i])
-            else:
-                if len(seg) >= 2:
-                    segments.append(np.array(seg))
-                seg = []
-        if len(seg) >= 2:
-            segments.append(np.array(seg))
-
-        for s in segments:
+        points = np.column_stack((x_coords, np.where(valid, y_coords, 0))).astype(np.int32)
+        if valid.all():
+            segments = [points]
+        else:
+            idx = np.flatnonzero(valid)
+            runs = np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1)
+            segments = [points[r] for r in runs if len(r) >= 2]
+        if segments:
             cv2.polylines(
-                self._canvas, [s], False, color, series.config.line_width, self._line_type
+                self._canvas, segments, False, color, series.config.line_width, self._line_type
             )
 
         # Latest point dot with glow

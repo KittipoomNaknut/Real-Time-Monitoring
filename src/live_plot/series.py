@@ -34,7 +34,7 @@ from .config import SeriesConfig
 class Series:
     """A single data series backed by a circular buffer."""
 
-    __slots__ = ("config", "_buffer", "_size", "_head", "_count", "_running_sum", "_running_sq_sum")
+    __slots__ = ("config", "_buffer", "_size", "_head", "_count")
 
     def __init__(self, config: SeriesConfig, buffer_size: int):
         self.config = config
@@ -42,10 +42,6 @@ class Series:
         self._buffer = np.full(buffer_size, np.nan, dtype=np.float64)
         self._head = 0
         self._count = 0
-
-        # Running statistics (for O(1) mean/std if needed)
-        self._running_sum = 0.0
-        self._running_sq_sum = 0.0
 
     def push(self, value: float) -> None:
         """Add a value. Handles None, NaN, inf gracefully."""
@@ -61,17 +57,6 @@ class Series:
                     clean = np.nan
             except (ValueError, TypeError):
                 clean = np.nan
-
-        # Update running stats: subtract old value if overwriting
-        if self._count >= self._size:
-            old = self._buffer[self._head]
-            if not math.isnan(old):
-                self._running_sum -= old
-                self._running_sq_sum -= old * old
-
-        if not math.isnan(clean):
-            self._running_sum += clean
-            self._running_sq_sum += clean * clean
 
         self._buffer[self._head] = clean
         self._head = (self._head + 1) % self._size
@@ -105,16 +90,14 @@ class Series:
 
     def get_min_max(self) -> tuple[float, float]:
         """Return (min, max) of valid data. Returns (nan, nan) if no data."""
-        data = self._buffer[: self._count] if self._count < self._size else self._buffer
-        valid = data[~np.isnan(data)]
-        if len(valid) == 0:
+        data = self._buffer[: self._count]
+        if self._count == 0:
             return (np.nan, np.nan)
-        return (float(valid.min()), float(valid.max()))
+        # fmin/fmax skip NaN without allocating a filtered copy; all-NaN -> NaN
+        return (float(np.fmin.reduce(data)), float(np.fmax.reduce(data)))
 
     def clear(self) -> None:
         """Reset all data."""
         self._buffer[:] = np.nan
         self._head = 0
         self._count = 0
-        self._running_sum = 0.0
-        self._running_sq_sum = 0.0
