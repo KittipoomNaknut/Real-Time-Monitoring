@@ -112,8 +112,13 @@ class VideoRecorder:
         self._filepath: str | None = None
         self._recording = False
 
-    def start(self) -> str:
-        """Start recording. Returns filepath."""
+    def start(self, fps: float | None = None) -> str:
+        """Start recording. Returns filepath.
+
+        Pass the measured frame rate as ``fps`` so playback runs at real speed.
+        """
+        if fps and fps > 1:
+            self._fps = fps
         path = Path(self._directory)
         path.mkdir(parents=True, exist_ok=True)
 
