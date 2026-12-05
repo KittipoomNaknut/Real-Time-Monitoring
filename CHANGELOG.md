@@ -5,6 +5,7 @@
 ### Added
 - `PlotConfig(readout=..., readout_unit=...)`: the latest value of one series as a large number.
 - `Dashboard.add_plot(..., rowspan=, colspan=)`: a plot can span several grid cells.
+- `add_threshold(..., show_line=False)`: alarm border and callbacks without the dashed line.
 - `AutoScaleMode.FIXED_EXPAND`: `y_min`..`y_max` always shown, widened while data is outside it.
 
 ### Fixed

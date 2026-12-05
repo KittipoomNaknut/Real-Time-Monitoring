@@ -343,6 +343,7 @@ plot.add_threshold(
     hysteresis=2,        # ต้องลงต่ำกว่า 78 ถึงหาย alarm (กันกระพริบ)
     delay=3,             # ต้องเกินค้าง 3 วินาทีถึงแจ้ง (กัน spike)
     color=(61, 60, 220), # BGR, ค่าเริ่มต้นแดง
+    show_line=True,      # False = ไม่วาดเส้นประ แต่ยังมี alarm (ขอบแดง, callback, log)
 )
 plot.alarms              # [(series, Threshold), ...] ที่กำลัง alarm อยู่
 plot.clear_thresholds()
@@ -634,7 +635,7 @@ LivePlot(config: PlotConfig | None = None, *, window_name: str = "LivePlot")
 |---|---|---|
 | `add_zone(lo, hi, level="warning", label="", *, color=None)` | `self` | แถบสีช่วงค่า `None` = ไม่มีขอบ · `level` เป็น good / warning / serious / critical (อื่นๆ → `ValueError`) |
 | `clear_zones()` | `None` | ลบทุก zone |
-| `add_threshold(value, label="", *, color=None, above=True, on_alarm=None, hysteresis=0.0, delay=0.0, on_clear=None)` | `self` | เส้นจำกัด + alarm · callback `(series, value, threshold)` |
+| `add_threshold(value, label="", *, color=None, above=True, on_alarm=None, hysteresis=0.0, delay=0.0, on_clear=None, show_line=True)` | `self` | เส้นจำกัด + alarm · callback `(series, value, threshold)` · `show_line=False` = alarm อย่างเดียว ไม่วาดเส้น |
 | `clear_thresholds()` | `None` | ลบทุก threshold และ alarm |
 | `alarms` | `list[(str, Threshold)]` | เส้นที่กำลัง alarm อยู่ |
 | `on_stale` | attribute | `callback(series, seconds)` เมื่อเส้นเงียบเกิน `stale_after` |
@@ -758,7 +759,7 @@ property ที่คำนวณให้: `plot_x`, `plot_y`, `plot_w`, `plot_
 
 ```python
 Threshold(value, label="", color=(61, 60, 220), above=True,
-          on_alarm=None, hysteresis=0.0, delay=0.0, on_clear=None)
+          on_alarm=None, hysteresis=0.0, delay=0.0, on_clear=None, show_line=True)
 Zone(lo, hi, level="warning", label="", color=None)
 ```
 

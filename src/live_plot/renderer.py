@@ -388,7 +388,7 @@ class Renderer:
 
         # Threshold lines (dashed) with labels
         for th in self._thresholds:
-            if not (y_min <= th.value <= y_max):
+            if not th.show_line or not (y_min <= th.value <= y_max):
                 continue
             ty = int(self._value_to_y(np.array([th.value]), py, ph)[0])
             for x in range(px, px + pw, u(10)):
