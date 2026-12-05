@@ -74,3 +74,34 @@ def test_format_number():
     assert _format_number(1.234) == "1.23"
     assert _format_number(0.1234) == "0.123"
     assert _format_number(-0.5) == "-0.500"
+
+
+def test_decimate_keeps_envelope_and_spikes():
+    from live_plot.renderer import _decimate_minmax
+
+    data = np.zeros(10_000)
+    data[1234] = 99.0  # single spike must survive
+    data[5000:5100] = np.nan
+    fx, vals = _decimate_minmax(data, 100)
+    assert len(vals) == 200
+    assert np.nanmax(vals) == 99.0
+    assert fx[0] == 0.0 and fx[-1] == 1.0
+    assert np.isnan(vals).any()  # the all-NaN column stays a gap
+
+
+def test_decimate_matches_bruteforce():
+    from live_plot.renderer import _decimate_minmax
+
+    rng = np.random.default_rng(0)
+    data = rng.normal(size=1003)
+    _, vals = _decimate_minmax(data, 50)
+    bins = np.arange(1003) * 50 // 1003
+    want = np.column_stack(
+        [[data[bins == k].min() for k in range(50)], [data[bins == k].max() for k in range(50)]]
+    ).ravel()
+    np.testing.assert_array_equal(vals, want)
+
+
+def test_large_series_renders():
+    r, m, o = make(values=np.sin(np.arange(50_000) / 100), n=50_000)
+    r.render(m, o)
