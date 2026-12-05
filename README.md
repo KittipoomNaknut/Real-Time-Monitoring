@@ -76,6 +76,14 @@ plot.on_stale = lambda series, age: print("lost", series)
 plot.on_recover = lambda series: print("back", series)
 ```
 
+### Event marker
+
+```python
+plot.mark("pump start")          # เส้นแนวตั้ง + label ที่ sample ล่าสุด, เลื่อนไปกับข้อมูล
+plot.mark("valve", t=timestamp)  # ระบุเวลาเอง (time_window)
+dash.mark("trip")                # Dashboard: ปักทุกกราฟ
+```
+
 ### Export CSV
 
 ```python
@@ -548,6 +556,7 @@ plot.set_theme("cyberpunk")
 | **T** | สลับ Theme (dark → light → midnight → ...) |
 | **E** | Export ข้อมูลทุก series เป็น CSV |
 | **A** | สลับ Y auto-scale ↔ ค้างช่วงที่เห็นอยู่ |
+| **M** | ปักหมุด event (M1, M2, ...) ที่ sample ล่าสุด |
 | **+** / **-** | เพิ่ม/ลด target FPS ทีละ 10 |
 
 ปิด keyboard shortcuts:

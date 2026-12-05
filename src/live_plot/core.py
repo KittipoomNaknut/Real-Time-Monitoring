@@ -89,6 +89,7 @@ class LivePlot:
         self._stale_names: set[str] = set()
         self.on_stale = None  # callback(series_name, seconds_without_data)
         self.on_recover = None  # callback(series_name)
+        self._mark_count = 0
         self._last_auto_mode = (
             self._config.auto_scale
             if self._config.auto_scale != AutoScaleMode.FIXED
@@ -331,6 +332,11 @@ class LivePlot:
             frozen = mode == AutoScaleMode.FIXED
             self._set_status("Y: frozen" if frozen else "Y: auto", duration=1.5)
 
+        if action.mark:
+            self._mark_count += 1
+            self.mark(f"M{self._mark_count}")
+            self._set_status(f"Marker M{self._mark_count}", duration=1.0)
+
         if action.export_csv:
             path = self.export_csv()
             self._set_status(f"Exported: {path}", duration=2.0)
@@ -383,6 +389,7 @@ class LivePlot:
                     s.clear()
                 self._alarms.clear()
                 self._alarm_state.clear()
+                self._renderer.markers.clear()  # their sample positions are gone
 
     def add_zone(
         self,
@@ -474,6 +481,28 @@ class LivePlot:
         """Update Y-axis limits at runtime."""
         with self._lock:
             self._renderer.set_y_limits(y_min, y_max)
+
+    def mark(self, label: str = "", t: float | None = None) -> LivePlot:
+        """
+        Pin an event (vertical line + label) at the newest sample, or at time t
+        on a time axis. It scrolls with the data and disappears with it.
+
+            plot.mark("pump start")
+        """
+        with self._lock:
+            ref = max(self._series.values(), key=lambda s: s.count, default=None)
+            name = next((n for n, s in self._series.items() if s is ref), None)
+            if t is None and self._config.time_window:
+                t = ref.latest_time if ref is not None and ref.count else time.time()
+            markers = self._renderer.markers
+            markers.append((label, t, name, ref.total if ref is not None else 0))
+            if len(markers) > 500:  # shortcut: fixed cap, oldest dropped first
+                del markers[0]
+        return self
+
+    def clear_markers(self) -> None:
+        with self._lock:
+            self._renderer.markers.clear()
 
     def toggle_auto_scale(self) -> AutoScaleMode:
         """Switch between auto-scale and fixed (freezing the range now on screen)."""

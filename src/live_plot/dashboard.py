@@ -124,6 +124,12 @@ class Dashboard(LivePlot):
         for child in self._cells.values():
             child.clear(name)
 
+    def mark(self, label: str = "", t: float | None = None) -> Dashboard:
+        """Pin the event on every cell."""
+        for child in self._cells.values():
+            child.mark(label, t)
+        return self
+
     def toggle_auto_scale(self):
         """A key: all cells freeze together, or all return to their auto mode."""
         from .config import AutoScaleMode

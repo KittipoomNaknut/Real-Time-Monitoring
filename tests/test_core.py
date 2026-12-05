@@ -422,3 +422,44 @@ def test_a_key_toggles_auto_and_freezes(plot):
     assert "frozen" in plot._status_text
     plot._handle_key(ord("a"))
     assert plot._config.auto_scale == AutoScaleMode.AUTO
+
+
+def test_markers_index_mode_scroll_and_drop(plot):
+    plot.add_series("a")
+    plot.push("a", np.arange(10))
+    plot.mark("start")
+    r = plot._renderer
+    plot.update_all({})
+    assert r._marker_fx(plot._series, r.markers[0]) == 1.0  # at newest sample
+    plot.push("a", np.arange(90))  # buffer 200: marker now at sample 9 of 100
+    assert abs(r._marker_fx(plot._series, r.markers[0]) - 9 / 99) < 1e-9
+    plot.push("a", np.arange(150))  # 250 total: sample 9 scrolled out
+    assert r._marker_fx(plot._series, r.markers[0]) is None
+    plot.clear()
+    assert r.markers == []
+
+
+def test_markers_time_mode_and_m_key():
+    p = LivePlot(PlotConfig(width=320, height=240, time_window=10))
+    p.add_series("a").push("a", [1, 2, 3], t=[100.0, 101.0, 102.0])
+    p.mark("valve", t=101.0)
+    p._handle_key(ord("m"))  # M key -> marker "M1" at the newest sample (t=102)
+    p.update_all({})
+    r = p._renderer
+    assert [m[0] for m in r.markers] == ["valve", "M1"]
+    assert abs(r._marker_fx(p._series, r.markers[0]) - 0.9) < 1e-9
+    assert r._marker_fx(p._series, r.markers[1]) == 1.0
+    img = p.update_all({})
+    assert img is not None
+    p.close()
+
+
+def test_dashboard_mark_hits_every_cell():
+    from live_plot import subplots
+
+    dash, plots = subplots(1, 2, cell_size=(200, 120))
+    for q in plots:
+        q.add_series("x").push("x", [1, 2, 3])
+    dash.mark("trip")
+    assert all(q._renderer.markers[0][0] == "trip" for q in plots)
+    dash.close()
