@@ -100,7 +100,7 @@ class Dashboard(LivePlot):
                     local = (mx, my)
             with child._lock:
                 img = child._do_render(
-                    fps=self._timer.fps,
+                    fps=self._timer.fps if fps is None else fps,
                     mouse_pos=local,
                     status_text=self._status_text if (r, c) == last else "",
                 )

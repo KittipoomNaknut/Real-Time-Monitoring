@@ -121,6 +121,16 @@ plot.show()
 
 รูปแบบข้อความ: CSV (`1.2,3.4`), key=value (`temp=21.5 hum=40`), JSON (`{"temp": 21.5}`) — series ใหม่สร้างให้อัตโนมัติ
 
+### ดูผ่านเว็บ / มือถือ (MJPEG, ไม่ต้องลงอะไรเพิ่ม)
+
+```python
+plot.serve(8080)                    # เปิด http://127.0.0.1:8080
+plot.serve(8080, host="0.0.0.0")    # ให้เครื่องอื่นใน LAN ดูได้ (ดูอย่างเดียว)
+plot.serve(8080, block=True)        # headless: ไม่เปิดหน้าต่าง เซิร์ฟเวอร์วาดภาพเอง
+```
+
+Endpoints: `/` หน้าเว็บ · `/stream` MJPEG · `/snapshot.jpg` — ใช้กับ `Dashboard` ได้ทั้งกริด
+
 ### Export CSV
 
 ```python
