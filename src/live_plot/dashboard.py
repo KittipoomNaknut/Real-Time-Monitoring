@@ -52,7 +52,9 @@ class Dashboard(LivePlot):
             ),
             window_name=window_name,
         )
-        self._cells: dict[tuple[int, int], LivePlot] = {}
+        self._cells: dict[tuple[int, int], LivePlot] = {}  # keyed by top-left grid cell
+        self._span: dict[tuple[int, int], tuple[int, int]] = {}  # top-left -> (rowspan, colspan)
+        self._owner: dict[tuple[int, int], tuple[int, int]] = {}  # every covered cell -> top-left
         self._drag_cell: tuple[int, int] | None = None
         # physical cell size at the display scale; the frame is built from cells
         sc = self._renderer.scale
@@ -61,14 +63,34 @@ class Dashboard(LivePlot):
         self._frame[:] = self._renderer.theme.bg
         self._recorder._width, self._recorder._height = cols * self._cw, rows * self._ch
 
-    def add_plot(self, row: int, col: int, config: PlotConfig | None = None) -> LivePlot:
-        """Create the plot for cell (row, col) and return it. Size comes from the grid."""
-        if not (0 <= row < self._rows and 0 <= col < self._cols):
-            raise IndexError(f"cell ({row}, {col}) outside {self._rows}x{self._cols} grid")
-        if (row, col) in self._cells:
-            raise ValueError(f"cell ({row}, {col}) already has a plot")
+    def add_plot(
+        self,
+        row: int,
+        col: int,
+        config: PlotConfig | None = None,
+        *,
+        rowspan: int = 1,
+        colspan: int = 1,
+    ) -> LivePlot:
+        """Create the plot at cell (row, col), spanning rowspan x colspan cells, and return it.
+
+        Size comes from the grid: ``colspan * cell width`` by ``rowspan * cell height``.
+        """
+        if rowspan < 1 or colspan < 1:
+            raise ValueError("rowspan and colspan must be >= 1")
+        if not (
+            0 <= row and row + rowspan <= self._rows and 0 <= col and col + colspan <= self._cols
+        ):
+            raise IndexError(
+                f"cell ({row}, {col}) spanning {rowspan}x{colspan} "
+                f"is outside the {self._rows}x{self._cols} grid"
+            )
+        covered = [(r, c) for r in range(row, row + rowspan) for c in range(col, col + colspan)]
+        taken = [rc for rc in covered if rc in self._owner]
+        if taken:
+            raise ValueError(f"cell {taken[0]} already has a plot")
         cfg = config or PlotConfig()
-        cfg.width, cfg.height = self._cell_w, self._cell_h
+        cfg.width, cfg.height = self._cell_w * colspan, self._cell_h * rowspan
         cfg.theme = self._renderer.theme.name
         cfg.screenshot_dir = self._config.screenshot_dir
         cfg.scale = self._renderer.scale
@@ -76,11 +98,25 @@ class Dashboard(LivePlot):
         child.paused = self._paused
         with self._lock:
             self._cells[(row, col)] = child
+            self._span[(row, col)] = (rowspan, colspan)
+            for rc in covered:
+                self._owner[rc] = (row, col)
             # only the bottom-right plot shows FPS and key hints
-            last = max(self._cells)
+            last = self._last_cell()
             for key, c in self._cells.items():
                 c._config.show_fps = c._config.show_shortcuts_hint = key == last
         return child
+
+    def _last_cell(self) -> tuple[int, int] | None:
+        """The plot reaching furthest down, then right: it shows FPS and key hints."""
+        if not self._cells:
+            return None
+        return max(self._cells, key=lambda k: (k[0] + self._span[k][0], k[1] + self._span[k][1]))
+
+    def _region(self, key: tuple[int, int]) -> tuple[int, int, int, int]:
+        """(x0, y0, w, h) of a plot in physical pixels."""
+        (r, c), (rs, cs) = key, self._span[key]
+        return c * self._cw, r * self._ch, cs * self._cw, rs * self._ch
 
     @property
     def plots(self) -> list[LivePlot]:
@@ -90,21 +126,23 @@ class Dashboard(LivePlot):
     # ── LivePlot overrides: act on every cell ──────────────
     def _do_render(self, fps=None, mouse_pos=_MISSING, status_text=None) -> np.ndarray:
         mouse = self._mouse.position
-        last = max(self._cells) if self._cells else None
-        for (r, c), child in self._cells.items():
-            x0, y0 = c * self._cw, r * self._ch
+        last = self._last_cell()
+        for key, child in self._cells.items():
+            x0, y0, w, h = self._region(key)
             local = None
             if mouse is not None:
                 mx, my = mouse[0] - x0, mouse[1] - y0
-                if 0 <= mx < self._cw and 0 <= my < self._ch:
+                if 0 <= mx < w and 0 <= my < h:
                     local = (mx, my)
             with child._lock:
                 img = child._do_render(
                     fps=self._timer.fps if fps is None else fps,
                     mouse_pos=local,
-                    status_text=self._status_text if (r, c) == last else "",
+                    status_text=self._status_text if key == last else "",
                 )
-                self._frame[y0 : y0 + self._ch, x0 : x0 + self._cw] = img
+                # a spanning plot rounds its own size: it may differ from the grid by 1 px
+                h, w = min(h, img.shape[0]), min(w, img.shape[1])
+                self._frame[y0 : y0 + h, x0 : x0 + w] = img[:h, :w]
         return self._frame
 
     @property
@@ -154,7 +192,7 @@ class Dashboard(LivePlot):
 
     # ── history: route mouse gestures to the cell under the cursor ──
     def _cell_at(self, x: int, y: int):
-        key = (y // self._ch, x // self._cw)
+        key = self._owner.get((y // self._ch, x // self._cw))
         return key, self._cells.get(key)
 
     def _handle_mouse(self, events) -> None:
@@ -163,8 +201,8 @@ class Dashboard(LivePlot):
             child = self._cells.get(key)
             if child is None:
                 continue
-            r, c = key
-            child._handle_mouse([(ev, x - c * self._cw, y - r * self._ch, flags)])
+            x0, y0, _, _ = self._region(key)
+            child._handle_mouse([(ev, x - x0, y - y0, flags)])
             self._drag_cell = key if child._drag else None
 
     def zoom_x(self, factor: float, at: float | None = None) -> Dashboard:
@@ -173,9 +211,9 @@ class Dashboard(LivePlot):
         if pos is not None:  # Z/X over a cell zooms that cell, around the mouse
             key, child = self._cell_at(*pos)
             if child is not None:
-                r, c = key
+                x0 = self._region(key)[0]
                 px, _, pw, _ = child._renderer._geom
-                at = min(max((pos[0] - c * self._cw - px) / pw, 0.0), 1.0)
+                at = min(max((pos[0] - x0 - px) / pw, 0.0), 1.0)
                 targets = [child]
         for child in targets:
             child.zoom_x(factor, at)
