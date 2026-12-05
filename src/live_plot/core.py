@@ -19,7 +19,7 @@ import cv2
 import numpy as np
 
 from .colors import THEMES, get_theme
-from .config import PlotConfig, SeriesConfig, Threshold
+from .config import PlotConfig, SeriesConfig, Threshold, Zone
 from .frame_timer import FrameTimer, TimingStrategy
 from .interactions import (
     MouseTracker,
@@ -360,6 +360,34 @@ class LivePlot:
                 for s in self._series.values():
                     s.clear()
                 self._alarms.clear()
+
+    def add_zone(
+        self,
+        lo: float | None,
+        hi: float | None,
+        level: str = "warning",
+        label: str = "",
+        *,
+        color: tuple[int, int, int] | None = None,
+    ) -> LivePlot:
+        """
+        Shade a value range by status (None = unbounded).
+
+            plot.add_zone(None, 10, "critical", "low")
+            plot.add_zone(60, 80, "warning")
+            plot.add_zone(80, None, "critical", "redline")
+
+        The header shows a status tag when a series' latest value is in a
+        non-good zone. Combine with add_threshold() for alarms/callbacks.
+        """
+        zone = Zone(lo, hi, level, label, color)
+        with self._lock:
+            self._renderer.zones = [*self._renderer.zones, zone]
+        return self
+
+    def clear_zones(self) -> None:
+        with self._lock:
+            self._renderer.zones = []
 
     def add_threshold(
         self,

@@ -20,13 +20,14 @@ import cv2
 import numpy as np
 
 from .colors import Theme, get_theme
-from .config import AutoScaleMode, PlotConfig
+from .config import STATUS_RANK, AutoScaleMode, PlotConfig
 from .series import Series
 
 TITLE_SCALE = 0.5  # Hershey simplex: ~13 px cap height
 LABEL_SCALE = 0.36  # axis ticks, legend, tooltip
 VALUE_SCALE = 0.42  # current values in the header
 BAND_ALPHA = 0.28  # opacity of the min/max band for dense series
+ZONE_ALPHA = 0.13  # tint of status zones over the surface
 
 
 class Renderer:
@@ -63,6 +64,7 @@ class Renderer:
         self._target_y_min = config.y_min
         self._target_y_max = config.y_max
         self._thresholds: list = []
+        self._zones: list = []
 
     @property
     def canvas(self) -> np.ndarray:
@@ -96,6 +98,15 @@ class Renderer:
     @thresholds.setter
     def thresholds(self, items: list) -> None:
         self._thresholds = items
+        self._bg_dirty = True
+
+    @property
+    def zones(self) -> list:
+        return self._zones
+
+    @zones.setter
+    def zones(self, items: list) -> None:
+        self._zones = items
         self._bg_dirty = True
 
     def mark_dirty(self) -> None:
@@ -216,6 +227,31 @@ class Renderer:
         y_min, y_max = self._display_y_min, self._display_y_max
 
         font = cv2.FONT_HERSHEY_SIMPLEX
+
+        # Zones: faint status bands behind everything else
+        for z in self._zones:
+            top = y_max if z.hi is None else min(z.hi, y_max)
+            bot = y_min if z.lo is None else max(z.lo, y_min)
+            if top <= bot:
+                continue
+            ya, yb = self._value_to_y(np.array([top, bot]), py, ph).round().astype(int)
+            y0, y1 = sorted((int(ya), int(yb)))
+            tint = tuple(
+                int(c * ZONE_ALPHA + b * (1 - ZONE_ALPHA))
+                for c, b in zip(z.color, t.bg, strict=True)
+            )
+            cv2.rectangle(bg, (px, y0), (px + pw, y1), tint, -1)
+            if z.label:
+                cv2.putText(
+                    bg,
+                    z.label,
+                    (px + u(6), y0 + u(14)),
+                    font,
+                    self._f_label * 0.9,
+                    z.color,
+                    1,
+                    cv2.LINE_AA,
+                )
 
         # Vertical ticks only on a time axis (index mode stays clean)
         if cfg.time_window:
@@ -344,6 +380,13 @@ class Renderer:
             cv2.circle(self._canvas, pt, rad + self._u(2), self._theme.bg, -1, self._line_type)
             cv2.circle(self._canvas, pt, rad, color, -1, self._line_type)
 
+    def _zone_for(self, v: float):
+        """Most severe non-good zone containing v, or None."""
+        if np.isnan(v):
+            return None
+        hits = [z for z in self._zones if z.level != "good" and z.contains(v)]
+        return max(hits, key=lambda z: STATUS_RANK[z.level]) if hits else None
+
     def _fill_band(self, xs: np.ndarray, y_lo: np.ndarray, y_hi: np.ndarray, color) -> None:
         """Alpha-fill between two curves (NaN columns split the band), plot area only."""
         valid = ~np.isnan(y_lo)
@@ -396,7 +439,10 @@ class Renderer:
                 continue
             lw = cv2.getTextSize(label, font, self._f_label, 1)[0][0] if label else 0
             vw = cv2.getTextSize(value, font, self._f_value, 1)[0][0] if value else 0
-            width = u(14) + lw + (u(6) if label and value else 0) + vw
+            zone = self._zone_for(s.latest)
+            tag = (zone.label or zone.level).upper() if zone else ""
+            tw = cv2.getTextSize(tag, font, self._f_label, 1)[0][0] if tag else 0
+            width = u(14) + lw + (u(6) if label and value else 0) + vw + (u(18) + tw if tag else 0)
             if x + width > right:
                 break  # no room: drop the rest rather than overlap
             ky = baseline - u(4)
@@ -422,6 +468,26 @@ class Renderer:
                     font,
                     self._f_value,
                     t.value_text,
+                    1,
+                    cv2.LINE_AA,
+                )
+                cx += vw
+            if tag:  # status = color dot + word, never color alone
+                cv2.circle(
+                    self._canvas,
+                    (cx + u(10), baseline - u(4)),
+                    u(3),
+                    zone.color,
+                    -1,
+                    self._line_type,
+                )
+                cv2.putText(
+                    self._canvas,
+                    tag,
+                    (cx + u(17), baseline),
+                    font,
+                    self._f_label,
+                    zone.color,
                     1,
                     cv2.LINE_AA,
                 )

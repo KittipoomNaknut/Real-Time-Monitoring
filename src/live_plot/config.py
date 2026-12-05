@@ -30,6 +30,43 @@ class SeriesConfig:
     show_glow: bool = False
 
 
+# Status colors (BGR), fixed across themes: never reused for series
+STATUS_COLORS: dict[str, tuple[int, int, int]] = {
+    "good": (35, 172, 10),  # #0aac23
+    "warning": (21, 179, 251),  # #fbb315
+    "serious": (89, 138, 241),  # #f18a59
+    "critical": (61, 60, 220),  # #dc3c3d
+}
+STATUS_RANK = {"good": 0, "warning": 1, "serious": 2, "critical": 3}
+
+
+@dataclass
+class Zone:
+    """A shaded value range: lo..hi (None = unbounded) with a status level.
+
+    level: "good" | "warning" | "serious" | "critical". ``color`` overrides
+    the level's color. Shown as a faint band behind the data; the header
+    flags a series whose latest value sits in a non-good zone.
+    """
+
+    lo: float | None
+    hi: float | None
+    level: str = "warning"
+    label: str = ""
+    color: tuple[int, int, int] | None = None
+
+    def __post_init__(self):
+        if self.level not in STATUS_RANK:
+            raise ValueError(f"level must be one of {list(STATUS_RANK)}, got {self.level!r}")
+        if self.lo is not None and self.hi is not None and self.lo > self.hi:
+            self.lo, self.hi = self.hi, self.lo
+        if self.color is None:
+            self.color = STATUS_COLORS[self.level]
+
+    def contains(self, v: float) -> bool:
+        return (self.lo is None or v >= self.lo) and (self.hi is None or v <= self.hi)
+
+
 @dataclass
 class Threshold:
     """A horizontal limit line that can raise an alarm.
