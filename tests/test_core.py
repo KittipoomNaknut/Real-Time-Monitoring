@@ -198,3 +198,44 @@ def test_e_key_exports(plot, tmp_path):
     assert process_key(ord("e")).export_csv
     plot._handle_key(ord("e"))
     assert len(list(tmp_path.glob("liveplot_*.csv"))) == 1
+
+
+def test_alarm_is_edge_triggered(plot):
+    fired = []
+    plot.add_series("t").add_threshold(80, "hot", on_alarm=lambda s, v, th: fired.append((s, v)))
+    for v in (70, 85, 90, 95):  # stays above: fires once
+        plot.push("t", v)
+    assert fired == [("t", 85.0)]
+    assert [(n, th.label) for n, th in plot.alarms] == [("t", "hot")]
+    plot.push("t", 50)  # back inside: clears
+    assert plot.alarms == []
+    plot.push("t", 81)  # re-enters: fires again
+    assert len(fired) == 2
+
+
+def test_alarm_in_batch_and_below(plot):
+    fired = []
+    plot.add_series("p").add_threshold(10, above=False, on_alarm=lambda s, v, th: fired.append(v))
+    plot.push("p", np.array([20, 5, 3, 20, None]))  # dips then recovers within the batch
+    assert fired == [5.0]
+    assert plot.alarms == []  # latest sample (NaN) is not a breach
+
+
+def test_alarm_border_and_threshold_line_drawn(plot):
+    plot.add_series("t", SeriesConfig(color=(0, 255, 0)))
+    plot.add_threshold(50, color=(0, 0, 200))
+    img = plot.update("t", 10).copy()
+    assert ((img == (0, 0, 200)).all(axis=2)).any()  # dashed line
+    cfg = plot._config
+    img = plot.update("t", 99)
+    assert tuple(img[cfg.plot_y + 1, cfg.plot_x + cfg.plot_w // 2]) == (0, 0, 200)  # border
+
+
+def test_clear_resets_alarms(plot):
+    plot.add_series("t").add_threshold(1)
+    plot.push("t", 5)
+    plot.clear()
+    assert plot.alarms == []
+    plot.push("t", 5)
+    plot.clear_thresholds()
+    assert plot.alarms == []
