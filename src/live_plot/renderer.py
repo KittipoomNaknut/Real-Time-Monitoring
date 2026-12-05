@@ -335,7 +335,7 @@ class Renderer:
                     cv2.LINE_AA,
                 )
         elif cfg.time_window:
-            step = _nice_step(cfg.time_window / 5)
+            step = _nice_time_step(cfg.time_window / 5)
             k = 0
             while k * step <= cfg.time_window + 1e-9:
                 x = px + int(round(pw * (1 - k * step / cfg.time_window)))
@@ -998,10 +998,28 @@ def _format_age(sec: float) -> str:
 
 
 def _format_seconds(sec: float) -> str:
+    """Duration label: 250ms, 12.5s, 2m, 1m40s, 1h, 1h30m."""
     if sec >= 3600:
-        return f"{sec / 3600:g}h"
+        h, rest = divmod(round(sec), 3600)
+        return f"{h}h" if rest < 60 else f"{h}h{rest // 60:02d}m"
     if sec >= 60:
-        return f"{sec / 60:g}m"
+        total = round(sec, 1)
+        m = int(total // 60)
+        s = round(total - 60 * m, 1)
+        return f"{m}m" if s == 0 else f"{m}m{s:g}s"
     if sec >= 1:
         return f"{sec:g}s"
     return f"{sec * 1000:g}ms"
+
+
+_TIME_STEPS = (1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200)
+
+
+def _nice_time_step(raw: float) -> float:
+    """Tick spacing in seconds that reads well on a clock (15 s, 1 min, 5 min, 1 h ...)."""
+    if raw < 1:
+        return _nice_step(raw)
+    for step in _TIME_STEPS:
+        if raw <= step:
+            return float(step)
+    return _nice_step(raw / 86400) * 86400  # days
