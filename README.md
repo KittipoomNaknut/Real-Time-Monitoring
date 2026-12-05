@@ -1,1735 +1,1029 @@
-# 📊 LivePlot v4.0
+<div align="center">
 
-> **Cross-Platform High-Performance Real-Time Plotter for Streaming Data**
-> เวอร์ชัน 4.0.0 | Python 3.10+ | Windows & Linux (รวม Wayland)
-> Dependencies: `numpy >= 1.24` · `opencv-python >= 4.8`
+# LivePlot
+
+**กราฟ real-time ที่เขียนง่ายแบบ matplotlib แต่เร็วระดับงาน streaming**
+
+รับข้อมูลหลักล้านจุดต่อวินาทีจาก thread ไหนก็ได้ · วาดลื่น 60 FPS · zone, alarm, history, log, เว็บ ครบในตัว
 
 [![CI](https://github.com/KittipoomNaknut/Real-Time-Monitoring/actions/workflows/ci.yml/badge.svg)](https://github.com/KittipoomNaknut/Real-Time-Monitoring/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)
+![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20(X11%20%2F%20Wayland)-555)
+![Dependencies](https://img.shields.io/badge/deps-numpy%20%2B%20opencv-informational)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+<img src="docs/images/hero.gif" alt="LivePlot dashboard แบบเคลื่อนไหว: อุณหภูมิวิ่งเข้า zone high พร้อม marker และกราฟ flow เทียบ setpoint" width="100%">
+
+</div>
+
+```python
+from live_plot import LivePlot
+
+plot = LivePlot()
+while True:
+    if plot.step(read_sensor()):   # วาด + แสดง + รับปุ่ม ในบรรทัดเดียว
+        break                      # กด Q เพื่อออก
+```
 
 ---
 
-## ✨ ใหม่ใน v4.0
+## ทำไมต้อง LivePlot
 
-### Streaming: `push()` + `show()` — รับข้อมูลเร็วแค่ไหนก็ไม่หลุด
-
-`step()` วาดทุกครั้งที่เรียกและหน่วงเวลาให้ได้ target FPS → loop ที่อ่าน sensor ผ่าน `step()` ได้แค่ ~60 จุด/วินาที
-v4 แยก "รับข้อมูล" ออกจาก "วาด":
-
-```python
-import threading, numpy as np
-from live_plot import LivePlot, PlotConfig, AutoScaleMode
-
-plot = LivePlot(PlotConfig(buffer_size=50_000, auto_scale=AutoScaleMode.AUTO))
-plot.add_series("adc")
-
-def producer():                      # thread ไหนก็ได้, ความถี่เท่าไหร่ก็ได้
-    while True:
-        plot.push("adc", read_batch())   # scalar หรือ numpy array (vectorized)
-
-threading.Thread(target=producer, daemon=True).start()
-plot.show()                          # block จนกด Q / ปิดหน้าต่าง (เหมือน plt.show())
-```
-
-หรือใน loop เดียว: `plot.push(...)` แล้ว `if plot.refresh(): break` — `refresh()` วาดเฉพาะเมื่อถึงเวลาเฟรม ไม่เคย sleep
-
-### แกน X เป็นเวลา
-
-```python
-plot = LivePlot(PlotConfig(time_window=10))   # แสดง 10 วินาทีล่าสุด, label -10s … now
-plot.push("temp", 25.3)                       # timestamp = time.time() อัตโนมัติ
-plot.push("temp", values, t=timestamps)       # หรือส่ง timestamp เอง (นาฬิกาไหนก็ได้)
-```
-
-### หลายกราฟในหน้าต่างเดียว (แบบ matplotlib)
-
-```python
-from live_plot import subplots
-
-dash, (temp, vib) = subplots(2, 1, titles=["Temperature", "Vibration"], time_window=10)
-temp.add_series("t"); vib.add_series("x"); vib.add_series("y")
-# threads: temp.push("t", ...), vib.push("x", ...)
-dash.show()
-```
-
-### Threshold + Alarm
-
-```python
-plot.add_threshold(80, "max", on_alarm=lambda series, value, th: print("ALARM", series, value))
-plot.add_threshold(10, "min", above=False)
-plot.alarms          # [(series, Threshold), ...] ที่กำลัง alarm
-
-# กัน alarm กระพริบ: ต้องเกิน 80 ค้าง 3 วินาทีถึงแจ้ง, ต้องลงต่ำกว่า 78 ถึงหาย
-plot.add_threshold(80, "max", hysteresis=2, delay=3, on_alarm=alert, on_clear=resolved)
-```
-
-เช็คทุก sample ตอนรับข้อมูล (spike ระหว่างเฟรมก็จับได้), callback เรียกครั้งเดียวตอนเข้าสู่ alarm, ขอบกราฟเปลี่ยนเป็นสีของ threshold
-
-### Zone สี และตรวจจับสัญญาณหาย
-
-```python
-plot.add_zone(None, 20, "critical", "low")       # good / warning / serious / critical
-plot.add_zone(80, 100, "warning")
-plot.add_zone(100, None, "critical", "redline")  # header ขึ้น ● REDLINE เมื่อค่าอยู่ในโซน
-
-plot = LivePlot(PlotConfig(stale_after=2.0))     # เงียบเกิน 2 วินาที → เส้นจาง + ○ NO DATA 3s
-plot.on_stale = lambda series, age: print("lost", series)
-plot.on_recover = lambda series: print("back", series)
-```
-
-### Event marker
-
-```python
-plot.mark("pump start")          # เส้นแนวตั้ง + label ที่ sample ล่าสุด, เลื่อนไปกับข้อมูล
-plot.mark("valve", t=timestamp)  # ระบุเวลาเอง (time_window)
-dash.mark("trip")                # Dashboard: ปักทุกกราฟ
-```
-
-### บันทึกลงไฟล์ต่อเนื่อง
-
-```python
-plot.log_to("data/", rotate=3600)   # ทุก sample → data/liveplot_<เวลา>.csv (t,series,value)
-                                    # เหตุการณ์ → ..._events.csv (alarm, clear, stale, recover, marker)
-files = plot.stop_logging()         # หรือ close() ก็ flush ให้
-```
-
-เขียนใน background thread (`push()` ไม่ต้องรอ disk) — วัดได้ > 1 ล้าน sample/วินาที
-
-### ย้อนดูข้อมูล (history)
-
-ลากเมาส์ซ้าย/ขวา หรือ Z/X เพื่อดูย้อนหลังใน buffer — แกน X เปลี่ยนเป็นเวลาจริง (HH:MM:SS)
-มุมขวาล่างขึ้น `HISTORY` · กด L หรือดับเบิลคลิกเพื่อกลับ live — ใช้จากโค้ดก็ได้:
-
-```python
-plot.pan_x(-1.0)      # ย้อนไป 1 หน้าจอ
-plot.zoom_x(0.5)      # zoom เข้า 2 เท่า
-plot.go_live()
-```
-
-> ล้อเมาส์: Qt backend ของ OpenCV จะ zoom ภาพแบบขยาย pixel เอง (ปิดไม่ได้) จึงไม่ใช้ล้อ ให้ใช้ Z/X หรือลากขวาแทน
-
-### ต่อแหล่งข้อมูลสำเร็จรูป (UDP / Serial / MQTT)
-
-```python
-from live_plot import LivePlot, PlotConfig, sources
-
-plot = LivePlot(PlotConfig(time_window=10, stale_after=2))
-src = sources.udp(plot, port=9000)                          # datagram: "temp=21.5 hum=40"
-src = sources.serial(plot, "/dev/ttyUSB0", names=["x", "y"])  # บรรทัด: "1.2,3.4"  (pip install live-plot[serial])
-src = sources.mqtt(plot, "broker.local", "plant/#")          # payload: 21.5 หรือ {"rpm": 1500} (pip install live-plot[mqtt])
-plot.show()
-```
-
-รูปแบบข้อความ: CSV (`1.2,3.4`), key=value (`temp=21.5 hum=40`), JSON (`{"temp": 21.5}`) — series ใหม่สร้างให้อัตโนมัติ
-
-### ดูผ่านเว็บ / มือถือ (MJPEG, ไม่ต้องลงอะไรเพิ่ม)
-
-```python
-plot.serve(8080)                    # เปิด http://127.0.0.1:8080
-plot.serve(8080, host="0.0.0.0")    # ให้เครื่องอื่นใน LAN ดูได้ (ดูอย่างเดียว)
-plot.serve(8080, block=True)        # headless: ไม่เปิดหน้าต่าง เซิร์ฟเวอร์วาดภาพเอง
-```
-
-Endpoints: `/` หน้าเว็บ · `/stream` MJPEG · `/snapshot.jpg` — ใช้กับ `Dashboard` ได้ทั้งกริด
-
-### Export CSV
-
-```python
-plot.export_csv()            # หรือกด E → liveplot_<timestamp>.csv (series,t,value)
-```
-
-### ประสิทธิภาพ
-
-ถ้าจุดมากกว่าความกว้าง pixel จะลดเหลือ min/max ต่อคอลัมน์ (ภาพเหมือนเดิม spike ไม่หาย):
-
-| 8 เส้น, auto-scale | v3 | v4 |
-|---|---|---|
-| 20,000 จุด/เส้น | 95 ms/เฟรม | 11 ms/เฟรม |
-| 200,000 จุด/เส้น | — | 29 ms/เฟรม |
-
-ดู [CHANGELOG.md](CHANGELOG.md) สำหรับรายการเปลี่ยนแปลงทั้งหมด
+| | |
+|---|---|
+| ⚡ **เร็วจริง** | `push()` รับ batch ได้ ~386 ล้าน sample/วินาที, ค่าเดี่ยว ~1 ล้าน/วินาที · วาด 8 เส้น × 200,000 จุด ใน ~13 ms |
+| 🧵 **Thread-safe** | producer กี่ thread ก็ได้ เรียก `push()` ได้ทุกความถี่ หน้าจอวาดแยกที่ target FPS ไม่หน่วงกัน |
+| 📈 **ข้อมูลหนาแน่นก็ชัด** | จุดเกินความกว้างจอจะถูกย่อเป็นแถบ min/max ต่อ pixel spike ไม่หายแม้ข้อมูลเป็นแสน |
+| 🚦 **พร้อมงาน monitor** | zone สีตามสถานะ, threshold + alarm (hysteresis/delay), ตรวจสัญญาณหาย, event marker, การ์ดสถิติ |
+| 🕰️ **ย้อนดูได้** | ลากเมาส์ย้อนหลัง, ลากขวาเพื่อซูม, แกนเวลาจริง HH:MM:SS ขณะข้อมูลใหม่ยังไหลเข้า |
+| 💾 **บันทึกครบ** | log CSV ต่อเนื่องพร้อม rotate, export CSV, screenshot, วิดีโอ |
+| 🔌 **ต่อข้อมูลได้ทันที** | UDP / Serial / MQTT สำเร็จรูป รองรับ CSV, `key=value`, JSON |
+| 🌐 **ดูผ่านเว็บ** | `plot.serve(8080)` เปิดดูจากมือถือได้ ไม่ต้องลงอะไรเพิ่ม ทำงานแบบ headless ได้ |
+| 🖥️ **คมทุกจอ** | ตรวจ HiDPI อัตโนมัติ (125–200%) · Windows และ Linux รวม Wayland |
+| 🪶 **เบา** | dependency แค่ `numpy` + `opencv-python` |
 
 ---
 
 ## สารบัญ
 
-**ส่วนที่ 1 — การใช้งาน**
-
-1. [ติดตั้งและโครงสร้างโปรเจกต์](#1-ติดตั้งและโครงสร้างโปรเจกต์)
-2. [Quick Start — เริ่มต้นใน 2 นาที](#2-quick-start)
-3. [API Reference — ทุก method ที่ใช้ได้](#3-api-reference)
-4. [การตั้งค่ากราฟ (PlotConfig)](#4-การตั้งค่ากราฟ)
-5. [การตั้งค่าเส้นข้อมูล (SeriesConfig)](#5-การตั้งค่าเส้นข้อมูล)
-6. [Auto-Scale — ปรับ Y-axis อัตโนมัติ](#6-auto-scale)
-7. [Theme System — เปลี่ยน/สร้าง ธีมสี](#7-theme-system)
-8. [Keyboard Shortcuts & Mouse Interaction](#8-keyboard-shortcuts--mouse)
-9. [Screenshot & Video Recording](#9-screenshot--video-recording)
-10. [ตัวอย่างการใช้งานจริง](#10-ตัวอย่างการใช้งานจริง)
-11. [Backward Compatibility — ใช้กับโค้ดเดิม](#11-backward-compatibility)
-12. [Troubleshooting & FAQ](#12-troubleshooting--faq)
-
-**ส่วนที่ 2 — อธิบายโค้ดแต่ละ Module**
-
-13. [ภาพรวมสถาปัตยกรรม (Architecture Overview)](#13-ภาพรวมสถาปัตยกรรม)
-14. [platform_utils.py — แก้ปัญหา Cross-Platform](#14-platform_utilspy)
-15. [frame_timer.py — ควบคุม Frame Rate ข้าม OS](#15-frame_timerpy)
-16. [colors.py — ระบบธีมสี](#16-colorspy)
-17. [config.py — โครงสร้างการตั้งค่า](#17-configpy)
-18. [series.py — Circular Buffer](#18-seriespy)
-19. [renderer.py — ท่อวาดภาพ (Render Pipeline)](#19-rendererpy)
-20. [interactions.py — Mouse, Keyboard, Recording](#20-interactionspy)
-21. [core.py — คลาสหลัก LivePlot](#21-corepy)
-
----
-
-# ส่วนที่ 1 — การใช้งาน
+- [ติดตั้ง](#ติดตั้ง)
+- [เริ่มต้นใน 1 นาที](#เริ่มต้นใน-1-นาที)
+- [แนวคิดหลัก: รับข้อมูล ≠ วาด](#แนวคิดหลัก-รับข้อมูล--วาด)
+- **คู่มือการใช้งาน**
+  [1. ส่งข้อมูล](#1-ส่งข้อมูล-push--refresh--show) ·
+  [2. แกนเวลา](#2-แกน-x-เป็นเวลา) ·
+  [3. หลายเส้น](#3-หลายเส้นและการตั้งค่าเส้น) ·
+  [4. Dashboard](#4-หลายกราฟในหน้าต่างเดียว-dashboard) ·
+  [5. แกน Y](#5-ควบคุมแกน-y) ·
+  [6. Zone](#6-zone-สีตามสถานะ) ·
+  [7. Threshold & Alarm](#7-threshold--alarm) ·
+  [8. สัญญาณหาย](#8-ตรวจจับสัญญาณหาย-stale) ·
+  [9. Marker](#9-event-marker) ·
+  [10. สถิติ](#10-การ์ดสถิติ) ·
+  [11. History](#11-ย้อนดูข้อมูล-history) ·
+  [12. Log](#12-บันทึกลงไฟล์ต่อเนื่อง-logging) ·
+  [13. Export / ภาพ / วิดีโอ](#13-export-csv-screenshot-วิดีโอ) ·
+  [14. แหล่งข้อมูล](#14-ต่อแหล่งข้อมูล-udp--serial--mqtt) ·
+  [15. เว็บ](#15-ดูผ่านเว็บ--มือถือ) ·
+  [16. Theme](#16-theme) ·
+  [17. HiDPI](#17-จอ-hidpi) ·
+  [18. ใช้ร่วมกับ OpenCV](#18-ใช้ร่วมกับ-opencv-ของคุณเอง)
+- [ปุ่มลัดและเมาส์](#ปุ่มลัดและเมาส์)
+- [API Reference](#api-reference)
+- [ประสิทธิภาพ](#ประสิทธิภาพ)
+- [ตัวอย่างงานจริง](#ตัวอย่างงานจริง)
+- [แก้ปัญหา & FAQ](#แก้ปัญหา--faq)
+- [พัฒนาต่อ](#พัฒนาต่อ)
 
 ---
 
-## 1. ติดตั้งและโครงสร้างโปรเจกต์
-
-### ติดตั้ง
+## ติดตั้ง
 
 ```bash
-# จาก GitHub (แนะนำ)
 pip install git+https://github.com/KittipoomNaknut/Real-Time-Monitoring.git
-
-# หรือสำหรับพัฒนา
-git clone https://github.com/KittipoomNaknut/Real-Time-Monitoring.git
-cd Real-Time-Monitoring
-uv sync          # หรือ: pip install -e .
 ```
 
-### โครงสร้างโปรเจกต์
-
-```
-Real-Time-Monitoring/
-├── pyproject.toml
-├── src/live_plot/
-│   ├── __init__.py          # Public API exports + Wayland early fix
-│   ├── __main__.py          # python -m live_plot
-│   ├── platform_utils.py    # OS detection, timer boost, HiDPI, key normalization
-│   ├── colors.py            # Theme system (dark / light / midnight / custom)
-│   ├── config.py            # PlotConfig, SeriesConfig, AutoScaleMode
-│   ├── series.py            # Circular buffer data container
-│   ├── renderer.py          # Background cache + drawing pipeline
-│   ├── frame_timer.py       # Cross-platform frame rate controller
-│   ├── interactions.py      # Mouse, keyboard shortcuts, screenshot, video
-│   ├── core.py              # Main LivePlot class
-│   └── demo.py              # 5 demo scripts
-└── examples/
-    └── full_feature_test.py # ทดสอบทุกฟีเจอร์แบบดูด้วยตา
-```
-
-### รัน Demo
+ส่วนเสริม (ติดตั้งเฉพาะที่ใช้):
 
 ```bash
-python -m live_plot                   # default: multi-series
-python -m live_plot.demo single       # sine wave เส้นเดียว
-python -m live_plot.demo multi        # 3 waveforms
-python -m live_plot.demo auto         # auto-scaling
-python -m live_plot.demo theme        # สลับ theme ด้วยปุ่ม T
-python -m live_plot.demo stress       # 8 เส้น × 500 buffer (benchmark)
+pip install "live-plot[serial] @ git+https://github.com/KittipoomNaknut/Real-Time-Monitoring.git"   # sources.serial() → pyserial
+pip install "live-plot[mqtt] @ git+https://github.com/KittipoomNaknut/Real-Time-Monitoring.git"     # sources.mqtt()   → paho-mqtt
+```
+
+ต้องการ Python 3.10+ · ทดสอบใน CI บน Ubuntu และ Windows × Python 3.10 / 3.13
+
+ลอง demo ได้ทันที:
+
+```bash
+python -m live_plot                   # เมนู demo (default: หลายเส้น)
 python -m live_plot.demo stream       # producer thread 10 kHz + show()
-python -m live_plot.demo dashboard    # 2x2 subplots + แกนเวลา + alarm
+python -m live_plot.demo dashboard    # 2×2 subplots + แกนเวลา + alarm
 ```
+
+<details>
+<summary>demo ทั้งหมด</summary>
+
+| คำสั่ง | แสดงอะไร |
+|---|---|
+| `python -m live_plot.demo single` | sine wave เส้นเดียว |
+| `python -m live_plot.demo multi` | 3 waveforms |
+| `python -m live_plot.demo auto` | auto-scale |
+| `python -m live_plot.demo theme` | สลับ theme ด้วยปุ่ม T |
+| `python -m live_plot.demo stress` | 8 เส้น (benchmark) |
+| `python -m live_plot.demo stream` | producer thread 10 kHz + `show()` |
+| `python -m live_plot.demo dashboard` | 2×2 subplots + แกนเวลา + alarm |
+
+</details>
 
 ---
 
-## 2. Quick Start
+## เริ่มต้นใน 1 นาที
 
-### 2.1 แบบง่ายที่สุด — `step()` API (แนะนำ)
+**แบบง่ายที่สุด**: loop เดียว ทำทุกอย่าง
 
 ```python
-import math
 from live_plot import LivePlot, PlotConfig
 
-plot = LivePlot(PlotConfig(
-    title="My First Plot",
-    y_min=-100, y_max=100,
-))
-
-x = 0
+plot = LivePlot(PlotConfig(title="Sensor", y_min=0, y_max=100))
 while True:
-    x = (x + 1) % 360
-    value = math.sin(math.radians(x)) * 100
-
-    if plot.step(value):        # update + render + display + input
-        break                   # user pressed Q or ESC
-```
-
-`step()` ทำทุกอย่างให้ในคำสั่งเดียว:
-1. push ข้อมูลลง buffer
-2. render กราฟ
-3. แสดงบน OpenCV window
-4. จัดการ frame rate
-5. รับ keyboard input
-6. return `True` เมื่อ user กด Q
-
-### 2.2 หลายเส้น
-
-```python
-from live_plot import LivePlot, PlotConfig, SeriesConfig
-
-plot = LivePlot(PlotConfig(
-    title="Sensor Dashboard",
-    y_min=-50, y_max=150,
-    buffer_size=300,
-))
-
-plot.add_series("temp", SeriesConfig(label="Temp °C", color=(100, 200, 255)))
-plot.add_series("hum",  SeriesConfig(label="Humidity %", color=(100, 255, 100)))
-
-while True:
-    data = {"temp": read_temp(), "hum": read_humidity()}
-    if plot.step_all(data):
+    if plot.step(read_sensor()):      # คืน True เมื่อผู้ใช้กด Q หรือปิดหน้าต่าง
         break
 ```
 
-### 2.3 แบบ Manual Control (แยก render กับ display)
+**แบบ streaming** (แนะนำสำหรับข้อมูลความถี่สูง): producer อยู่ thread ไหนก็ได้
 
 ```python
-import cv2
-from live_plot import LivePlot, PlotConfig
+import threading
+from live_plot import LivePlot, PlotConfig, AutoScaleMode
 
-plot = LivePlot(PlotConfig(y_min=0, y_max=100))
+plot = LivePlot(PlotConfig(title="ADC", time_window=10, auto_scale=AutoScaleMode.AUTO))
+plot.add_series("adc")
 
-while True:
-    img = plot.update(42.0)          # render เฉยๆ ได้ np.ndarray กลับมา
-    cv2.imshow("Plot", img)          # แสดงเอง
-    if cv2.waitKey(1) & 0xFF == ord('q'):
-        break
+def producer():
+    while True:
+        plot.push("adc", read_batch())   # ค่าเดี่ยวหรือ numpy array ก็ได้
 
-cv2.destroyAllWindows()
+threading.Thread(target=producer, daemon=True).start()
+plot.show()                               # block จนผู้ใช้กด Q (เหมือน plt.show())
 ```
 
-ใช้วิธีนี้เมื่อต้องการวาง plot ลงบนภาพอื่น หรือ embed ใน GUI framework
-
----
-
-## 3. API Reference
-
-### 3.1 Constructor
+**แบบ dashboard**: หลายกราฟ เหมือน `plt.subplots`
 
 ```python
-LivePlot(config=None, *, window_name="LivePlot")
-```
+from live_plot import subplots
 
-| Parameter | Type | Default | คำอธิบาย |
-|---|---|---|---|
-| `config` | `PlotConfig` | `PlotConfig()` | การตั้งค่าทั้งหมดของกราฟ |
-| `window_name` | `str` | `"LivePlot"` | ชื่อหน้าต่าง OpenCV (keyword-only) |
-
-### 3.2 Series Management
-
-```python
-plot.add_series(name, config=None)    # เพิ่มเส้น → return self (chainable)
-plot.remove_series(name)              # ลบเส้น → return self
-```
-
-### 3.3 Data Update (render เฉยๆ ไม่แสดง)
-
-```python
-img = plot.update(42.0)              # เส้นเดียว (auto-create "_default")
-img = plot.update(42.0, color=BGR)   # เส้นเดียว + กำหนดสี
-img = plot.update("temp", 42.0)      # named series
-img = plot.update_all({"temp": 25, "hum": 60})  # หลายเส้นพร้อมกัน
-```
-
-**Return:** `np.ndarray` shape `(height, width, 3)` dtype `uint8` BGR
-
-### 3.3b Streaming (v4) — แนะนำสำหรับข้อมูลความถี่สูง
-
-```python
-plot.push(42.0)                      # เก็บข้อมูลอย่างเดียว ไม่วาด (thread-safe)
-plot.push("temp", 42.0)              # named series
-plot.push("temp", np_array)          # ทั้ง batch (vectorized)
-plot.push("temp", None)              # sample หาย → เส้นขาด
-plot.push("temp", 42.0, t=ts)        # timestamp เอง (ใช้กับ time_window)
-plot.push_all({"a": 1, "b": [2, 3]})
-
-quit = plot.refresh()                # วาดถ้าถึงเวลาเฟรม, ไม่ sleep
-plot.show()                          # UI loop แบบ block จนกด Q / ปิดหน้าต่าง
-```
-
-### 3.4 Step (All-in-One)
-
-```python
-quit = plot.step(42.0)               # update + render + display + input
-quit = plot.step("temp", 42.0)       # named series
-quit = plot.step_all({"a": 1, "b": 2})
-```
-
-**Return:** `True` ถ้า user กด Q/ESC (ต้องการออก)
-
-### 3.5 Utilities
-
-```python
-plot.clear()                  # ล้างข้อมูลทุก series
-plot.clear("temp")            # ล้างเฉพาะ series
-plot.set_y_limits(-200, 200)  # เปลี่ยน Y-axis ตอน runtime
-plot.set_theme("light")       # สลับ theme
-plot.close()                  # ปิดหน้าต่างของกราฟนี้ + recording
-
-plot.add_threshold(80, "max", above=True, color=(60, 60, 255), on_alarm=cb)
-plot.clear_thresholds()
-plot.export_csv(path=None)    # → path ของไฟล์ CSV
-```
-
-### 3.5b Dashboard / subplots (v4)
-
-```python
-dash, plots = subplots(rows, cols, titles=[...], cell_size=(640, 280), **plot_config_kwargs)
-dash = Dashboard(rows, cols, cell_size=(640, 280))
-p = dash.add_plot(row, col, PlotConfig(...))   # คืน LivePlot ปกติ (ใช้ push ได้)
-dash.show() / dash.refresh() / dash.export_csv() / dash.close()
-```
-
-### 3.6 Properties
-
-```python
-plot.fps          # float — FPS ปัจจุบัน
-plot.paused       # bool  — กำลัง pause อยู่หรือไม่ (อ่าน/เขียนได้)
-plot.canvas       # np.ndarray — ภาพล่าสุดที่ render (ใช้ซ้ำทุกเฟรม: .copy() ถ้าจะเก็บ)
-plot.alarms       # list[(series, Threshold)] ที่กำลัง alarm
-```
-
-### 3.7 Backward-Compatible Factory
-
-```python
-# สำหรับโค้ด v1/v2 เดิม
-plot = LivePlot.from_legacy(w=1200, h=600, yLimit=[-100, 100], interval=0.01)
+dash, (temp, vib) = subplots(2, 1, titles=["Temperature", "Vibration"], time_window=10)
+temp.add_series("t")
+vib.add_series("x").add_series("y")
+# thread ไหนก็ได้: temp.push("t", 25.3), vib.push("x", batch)
+dash.show()
 ```
 
 ---
 
-## 4. การตั้งค่ากราฟ
+## แนวคิดหลัก: รับข้อมูล ≠ วาด
+
+```mermaid
+flowchart LR
+    P1["producer thread(s)<br/>sensor · network · file"] -- "push() / push_all()<br/>ทุกความถี่, thread-safe" --> B[("ring buffer<br/>ต่อ series")]
+    S["sources.udp / serial / mqtt"] --> B
+    B --> A["alarm · stale · log<br/>(ทำตอนรับข้อมูล)"]
+    B -- "ทุกเฟรม (target_fps)" --> R["Renderer<br/>decimate → วาด"]
+    R --> W["หน้าต่าง OpenCV<br/>refresh() / show()"]
+    R --> H["เว็บ MJPEG<br/>serve()"]
+```
+
+- **`push()`** เก็บข้อมูลลง ring buffer ทันที ไม่วาด ไม่ sleep เรียกจาก thread ไหนก็ได้ ทุกความถี่
+- **การวาด** เกิดตามจังหวะ `target_fps` เท่านั้น ข้อมูลเข้ามาเร็วแค่ไหนก็ไม่ทำให้หน้าจอหน่วง
+- **alarm, stale และ log** ตรวจตอนรับข้อมูล ทุก sample ถูกตรวจ ไม่ใช่แค่ sample ที่บังเอิญอยู่บนเฟรม
+- GUI ของ OpenCV ต้องอยู่ใน **main thread** เสมอ: `step()`, `refresh()` และ `show()` เรียกจาก main thread เท่านั้น
+
+---
+
+## คู่มือการใช้งาน
+
+### 1. ส่งข้อมูล: `push` / `refresh` / `show`
+
+มี 3 รูปแบบ เลือกตามงาน:
+
+| รูปแบบ | ใช้เมื่อ | เรียกอะไร |
+|---|---|---|
+| **Streaming** | ข้อมูลเร็ว, หลาย thread | `push()` ที่ไหนก็ได้ + `show()` (block) หรือ `refresh()` ใน loop ของคุณ |
+| **All-in-one** | loop ง่ายๆ ค่าเดียวต่อรอบ | `step()` / `step_all()` (วาด + แสดง + รับปุ่ม + คุม FPS) |
+| **Render only** | อยากได้ภาพไปทำต่อเอง | `update()` / `update_all()` คืน numpy image ไม่เปิดหน้าต่าง |
 
 ```python
-PlotConfig(
-    # ── ขนาดหน้าต่าง ──
-    width=800,                     # pixels
-    height=480,
+plot.push(3.2)                        # series เริ่มต้น (สร้างให้อัตโนมัติ)
+plot.push("temp", 3.2)                # series ที่ตั้งชื่อ
+plot.push("temp", np_array)           # ทั้ง batch (vectorized เร็วมาก)
+plot.push("temp", None)               # ค่าหาย → เส้นขาดตรงนั้น
+plot.push("temp", values, t=times)    # timestamp ของคุณเอง (วินาที)
+plot.push_all({"temp": 25.1, "hum": [40, 41, 42]})
+```
 
-    # ── Margins ──
-    margin_left=64,                # พื้นที่ Y labels
-    margin_top=50,                 # พื้นที่ title + current values
-    margin_right=20,
-    margin_bottom=40,              # พื้นที่ status bar
+ใน loop ของคุณเอง (ไม่อยาก block):
 
-    # ── Y-axis ──
-    y_min=0.0,
-    y_max=100.0,
-    auto_scale=AutoScaleMode.FIXED,   # FIXED / AUTO / AUTO_EXPAND
-    auto_scale_padding=0.1,           # 10% เว้นขอบ
-    y_min_span=0.0,                   # ช่วงแคบสุดที่ auto-scale ยอม zoom (กัน noise ดูใหญ่)
-    y_floor=None, y_ceil=None,        # ขอบเขตที่ auto-scale ห้ามเลย
-    smooth_auto_scale=True,           # animation เมื่อ y-axis เปลี่ยน
-    auto_scale_speed=0.15,            # ความเร็ว lerp (0=หยุด, 1=ทันที)
+```python
+while running:
+    plot.push("adc", read())
+    if plot.refresh():        # วาดเฉพาะเมื่อถึงเวลาเฟรม, ไม่เคย sleep
+        break                 # True = ผู้ใช้กด Q / ปิดหน้าต่าง
+```
 
-    # ── Data ──
-    buffer_size=None,                 # จำนวนจุดที่เก็บ (None = 200, หรือ 100,000 เมื่อใช้ time_window)
-    time_window=None,                 # วินาที → แกน X เป็นเวลา (None = ตามลำดับ sample)
-    scale=None,                       # HiDPI: None = ตรวจจากจอ / LIVEPLOT_SCALE
+> `None`, `NaN`, `inf` และค่าที่แปลงเป็นตัวเลขไม่ได้ จะเป็นช่องว่างในเส้น ไม่ทำให้โปรแกรมพัง
 
-    # ── Grid ──
-    grid_x_spacing=50,                # pixels ระหว่างเส้น grid แนวตั้ง
-    grid_y_divisions=5,               # จำนวน tick แกน Y โดยประมาณ (ปัดเป็นเลขกลมๆ)
+### 2. แกน X เป็นเวลา
 
-    # ── Visual ──
-    title="",                         # ข้อความ title
-    theme="dark",                     # "dark" / "light" / "midnight"
-    show_fps=True,
-    show_legend=True,
-    show_stats=False,                 # การ์ดสถิติของข้อมูลที่เห็น (ปุ่ม I)                 # แสดงเมื่อมี >1 series
-    show_zero_line=True,              # เส้น y=0
-    show_shortcuts_hint=True,         # แสดง [S]ave [P]ause ด้านล่าง
-    antialiased=True,
-    invert_y=True,                    # True = ค่ามากอยู่ข้างบน (ปกติ)
+```python
+plot = LivePlot(PlotConfig(time_window=10))   # แสดง 10 วินาทีล่าสุด, ป้าย -10s … now
+plot.push("temp", 25.3)                       # timestamp = time.time() อัตโนมัติ
+plot.push("temp", values, t=timestamps)       # หรือส่งเอง (นาฬิกาไหนก็ได้ ขอให้เป็นวินาที)
+```
 
-    # ── Interaction ──
-    enable_mouse_tooltip=True,        # เลื่อนเมาส์ดูค่า
-    enable_keyboard=True,             # keyboard shortcuts
-    screenshot_dir=".",               # folder เก็บ screenshot/video
+- ไม่ตั้ง `time_window` → แกน X เป็นลำดับ sample (เส้นเต็มความกว้างเสมอ)
+- ตั้ง `time_window` → `buffer_size` เริ่มต้นจะเป็น 100,000 (โหมด index คือ 200) ให้พอกับข้อมูลความถี่สูง
+- หลาย series ที่ความถี่ต่างกันวางตรงเวลาจริงของมัน
 
-    # ── Frame rate ──
-    target_fps=60,                    # 0 = ไม่จำกัด (benchmark mode)
+### 3. หลายเส้นและการตั้งค่าเส้น
+
+```python
+from live_plot import SeriesConfig
+
+plot.add_series("temp", SeriesConfig(label="Temperature °C"))
+plot.add_series("set",  SeriesConfig(label="Setpoint", color=(0, 140, 255), show_dot=False))
+plot.remove_series("set")
+plot.clear("temp")        # ล้างข้อมูลเส้นเดียว · plot.clear() ล้างทั้งหมด
+```
+
+- `add_series()` คืน `plot` เอง จึงต่อกันได้: `plot.add_series("a").add_series("b")`
+- ไม่ใส่สี → ได้สีจาก palette ของ theme ตามลำดับ (ผ่านการตรวจว่าคนตาบอดสีแยกได้) และเปลี่ยนตาม theme อัตโนมัติ
+- สีเป็น **BGR** แบบ OpenCV เช่น `(0, 140, 255)` คือส้ม
+- หัวกราฟแสดงชื่อ + ค่าล่าสุดของทุกเส้น (ปิดด้วย `show_legend=False` หรือ `SeriesConfig(show_value=False)`)
+
+### 4. หลายกราฟในหน้าต่างเดียว (Dashboard)
+
+<img src="docs/images/hero.png" alt="Dashboard 2×2: อุณหภูมิพร้อม zone, vibration แบบแถบ min/max, pressure พร้อม threshold, flow เทียบ setpoint" width="100%">
+
+```python
+from live_plot import subplots, AutoScaleMode
+
+dash, (temp, vib, pres, flow) = subplots(
+    2, 2,
+    titles=["Boiler temperature °C", "Vibration g", "Line pressure bar", "Flow m³/h"],
+    cell_size=(640, 300),             # ขนาดต่อช่อง
+    time_window=10,                   # keyword อื่นๆ ส่งเข้า PlotConfig ของทุกช่อง
+    auto_scale=AutoScaleMode.AUTO,
 )
+temp.add_series("t").add_zone(80, None, "critical", "trip")
+pres.add_series("p").add_threshold(4.6, "max")
+dash.show()
 ```
 
-### Layout Diagram
-
-```
-┌──────────────────────────── width ───────────────────────────┐
-│                        margin_top (50px)                      │
-│    ┌── title (centered) ──┐      ┌── current values ──┐     │
-│ m  ├──────────────────────┴──────┴────────────────────┤  m  │
-│ a  │ (plot_x, plot_y)                                  │  a  │
-│ r  │                                                    │  r  │
-│ g  │  Y labels         PLOT AREA                       │  g  │
-│ _  │  (left)          (plot_w × plot_h)                │  _  │
-│ l  │                                                    │  r  │
-│ e  │                    data lines                      │  i  │
-│ f  │                    legend box                      │  g  │
-│ t  │                    tooltip                         │  h  │
-│    ├────────────────────────────────────────────────────┤  t  │
-│    │ [S]ave [P]ause [R]eset [Q]uit          60 FPS     │     │
-│    │              margin_bottom (40px)                   │     │
-└────┴────────────────────────────────────────────────────┴─────┘
-```
-
----
-
-## 5. การตั้งค่าเส้นข้อมูล
+หรือสร้างเองทีละช่อง (ตั้งค่าแต่ละช่องต่างกันได้):
 
 ```python
-SeriesConfig(
-    label="Temperature",       # ชื่อแสดงใน legend
-    color=(100, 200, 255),     # BGR (ไม่ใช่ RGB!)
-    line_width=1,              # ความหนาเส้น (1 = บาง คมชัด)
-    show_dot=True,             # จุดที่ปลายเส้น
-    dot_radius=3,              # ขนาดจุดล่าสุด (มีขอบสีพื้นหลัง 2px)
-    show_value=True,           # แสดงค่าปัจจุบันด้านบน
-    show_glow=False,           # เอฟเฟกต์เรืองแสง (ปิดเป็นค่าเริ่มต้น)
-)
+from live_plot import Dashboard, PlotConfig
+
+dash = Dashboard(2, 1, cell_size=(800, 260), window_name="Plant")
+a = dash.add_plot(0, 0, PlotConfig(title="Temp", y_min=0, y_max=120))
+b = dash.add_plot(1, 0, PlotConfig(title="Flow", time_window=30))
 ```
 
-### Auto-assign สี
+- ทุกช่องเป็น `LivePlot` เต็มตัว ใช้ทุกฟีเจอร์ในคู่มือนี้ได้
+- ปุ่มลัดใช้กับทั้งหน้าต่าง: P หยุดทุกช่อง, E export รวมไฟล์เดียว, M ปักหมุดทุกช่อง, Z/X ซูมเฉพาะช่องใต้เมาส์, ลากเมาส์มีผลกับช่องที่เริ่มลาก
+- `dash.log_to()` / `dash.export_csv()` ใช้ไฟล์เดียว ชื่อ series เป็น `<title ของช่อง>/<series>`
 
-ถ้าไม่ระบุ config เลย สีจะถูกเลือกจาก palette ของ theme ปัจจุบันอัตโนมัติ:
-
-```python
-plot.add_series("ch0")    # สี #1 จาก theme
-plot.add_series("ch1")    # สี #2 จาก theme
-plot.add_series("ch2")    # สี #3 ...
-```
-
----
-
-## 6. Auto-Scale
-
-### 3 โหมด
+### 5. ควบคุมแกน Y
 
 ```python
 from live_plot import AutoScaleMode
 
-# 1. FIXED — ค่า y_min/y_max คงที่ตลอด
-PlotConfig(y_min=0, y_max=100, auto_scale=AutoScaleMode.FIXED)
-
-# 2. AUTO — ปรับให้พอดีกับข้อมูลใน buffer (ขยาย+หด)
-PlotConfig(auto_scale=AutoScaleMode.AUTO)
-
-# 3. AUTO_EXPAND — ขยายได้อย่างเดียว ไม่หดกลับ
-PlotConfig(auto_scale=AutoScaleMode.AUTO_EXPAND)
+PlotConfig(y_min=0, y_max=100)                          # FIXED (ค่าเริ่มต้น)
+PlotConfig(auto_scale=AutoScaleMode.AUTO)               # พอดีกับข้อมูลที่เห็น ทั้งขยายและหด
+PlotConfig(auto_scale=AutoScaleMode.AUTO_EXPAND)        # ขยายอย่างเดียว ไม่หดกลับ
 ```
 
-### Smooth Transition (ใหม่ใน v3)
+ปรับ auto-scale ให้เหมาะกับงาน monitor:
 
 ```python
 PlotConfig(
     auto_scale=AutoScaleMode.AUTO,
-    smooth_auto_scale=True,       # เปิด animation
-    auto_scale_speed=0.15,        # 0.05=ช้านุ่มนวล, 0.5=เร็ว, 1.0=ทันที
+    y_min_span=10,          # ไม่ซูมแคบกว่า 10 หน่วย (noise เล็กๆ ไม่ถูกขยายจนดูน่าตกใจ)
+    y_floor=0,              # ไม่ต่ำกว่า 0
+    y_ceil=150,             # ไม่สูงกว่า 150
+    auto_scale_padding=0.1, # เว้นขอบ 10%
+    smooth_auto_scale=True, # แกนเลื่อนนุ่มนวล
+    auto_scale_speed=0.15,  # 0 = ค้าง, 1 = กระโดดทันที
 )
+plot.set_y_limits(-50, 50)  # เปลี่ยนช่วง FIXED ระหว่างรัน
+plot.toggle_auto_scale()    # = ปุ่ม A: ค้างช่วงที่เห็นตอนนี้ ↔ กลับเป็น auto
 ```
 
-เมื่อข้อมูลเปลี่ยน range ทันที Y-axis จะค่อยๆ เลื่อนด้วย linear interpolation (lerp) แทนที่จะกระโดด:
+ตัวเลขบนแกนเป็นเลขกลม (1, 2, 5 × 10ⁿ) ประมาณ `grid_y_divisions` ช่อง
 
+### 6. Zone สีตามสถานะ
+
+<img src="docs/images/monitor.png" alt="กราฟ reactor: zone normal สีเขียว, zone danger สีแดง, เส้น alarm, marker 'valve open' และ 'pump trip', tooltip และขอบแดงตอน alarm" width="100%">
+
+```python
+plot.add_zone(None, 60, "good", "normal")       # None = ไม่มีขอบเขต
+plot.add_zone(76, 80, "warning", "high")
+plot.add_zone(80, None, "critical", "trip")
+plot.clear_zones()
 ```
-display_y_min += (target_y_min - display_y_min) × speed
-display_y_max += (target_y_max - display_y_max) × speed
+
+- ระดับ: `"good"` · `"warning"` · `"serious"` · `"critical"` (หรือกำหนด `color=` เอง)
+- เมื่อค่าล่าสุดอยู่ใน zone ที่ไม่ใช่ `good` หัวกราฟจะขึ้นป้าย เช่น `● TRIP` สีตามระดับ
+- สถานะแสดงด้วย **จุด + คำ** เสมอ ไม่ใช้สีอย่างเดียว คนตาบอดสีอ่านได้
+
+### 7. Threshold & Alarm
+
+```python
+def notify(series, value, threshold):
+    print(f"ALARM {series}={value:.1f} > {threshold.value}")
+
+plot.add_threshold(
+    80, "alarm",
+    above=True,          # False = alarm เมื่อต่ำกว่า
+    on_alarm=notify,     # เรียกครั้งเดียวตอนเข้า alarm
+    on_clear=lambda s, v, th: print("clear", s),
+    hysteresis=2,        # ต้องลงต่ำกว่า 78 ถึงหาย alarm (กันกระพริบ)
+    delay=3,             # ต้องเกินค้าง 3 วินาทีถึงแจ้ง (กัน spike)
+    color=(61, 60, 220), # BGR, ค่าเริ่มต้นแดง
+)
+plot.alarms              # [(series, Threshold), ...] ที่กำลัง alarm อยู่
+plot.clear_thresholds()
+```
+
+- ตรวจ **ทุก sample** ตอน `push()` (vectorized) ข้อมูล 10 kHz ก็ไม่พลาด spike
+- ระหว่าง alarm ขอบกราฟเปลี่ยนเป็นสีของ threshold
+- callback ทำงานบน thread ที่เรียก `push()` ควรทำงานสั้นๆ (เช่นส่งเข้า queue)
+- ทุก alarm/clear ถูกบันทึกลง events log ถ้าเปิด `log_to()`
+
+### 8. ตรวจจับสัญญาณหาย (stale)
+
+<img src="docs/images/stale.png" alt="line B หยุดส่งข้อมูล: เส้นจางลงและหัวกราฟขึ้น NO DATA 4s" width="100%">
+
+```python
+plot = LivePlot(PlotConfig(stale_after=2))      # ไม่มีข้อมูลใหม่เกิน 2 วินาที = stale
+plot.on_stale = lambda name, secs: print(f"{name} เงียบไป {secs:.0f}s")
+plot.on_recover = lambda name: print(f"{name} กลับมาแล้ว")
+```
+
+- เส้นที่ stale จะจางลง และหัวกราฟขึ้น `○ NO DATA 4s` (สีเทา ไม่ซ้ำกับสีเส้น)
+- ระหว่าง Pause ไม่นับเป็น stale
+- ใช้คู่กับ `sources.serial()` ได้ดี: ถอดสาย → ขึ้น NO DATA
+
+### 9. Event marker
+
+```python
+plot.mark("pump start")             # ที่ sample ล่าสุด
+plot.mark("valve open", t=ts)       # ที่เวลาที่ระบุ (โหมดแกนเวลา)
+plot.clear_markers()
+```
+
+กดปุ่ม **M** เพื่อปักหมุดระหว่างดู (`M1`, `M2`, …) · marker เลื่อนไปกับข้อมูลและหายไปพร้อมข้อมูลเก่า · บันทึกลง events log
+
+### 10. การ์ดสถิติ
+
+<img src="docs/images/stats.png" alt="ข้อมูล 1 kHz แบบแถบ min/max พร้อมการ์ด min avg max sd มุมขวาบน" width="100%">
+
+```python
+PlotConfig(show_stats=True)     # หรือกดปุ่ม I
+plot.show_stats = True          # เปลี่ยนระหว่างรัน
+```
+
+แสดง min / avg / max / sd ของ **ช่วงที่เห็นบนจอ** ของทุกเส้น (ถ้ากำลังดู history ก็คิดเฉพาะช่วงนั้น)
+
+### 11. ย้อนดูข้อมูล (history)
+
+<img src="docs/images/history.png" alt="โหมด history: แกนเวลาเป็น HH:MM:SS, แถบเลือกช่วงสำหรับซูม, status bar ขึ้น HISTORY" width="100%">
+
+| ทำ | ผล |
+|---|---|
+| ลากเมาส์ซ้าย | เลื่อนย้อนหลัง / ไปข้างหน้า |
+| ลากเมาส์ขวา | เลือกช่วง ปล่อยแล้วซูมเข้าช่วงนั้น |
+| **Z** / **X** | ซูมเข้า / ออก รอบตำแหน่งเมาส์ |
+| **L** หรือดับเบิลคลิก | กลับ live |
+
+```python
+plot.pan_x(-1.0)      # ย้อนไป 1 หน้าจอ (บวก = ไปข้างหน้า)
+plot.zoom_x(0.5)      # ซูมเข้า 2 เท่า (>1 = ออก), at=0..1 กำหนดจุดศูนย์กลาง
+plot.go_live()
+```
+
+- ระหว่างดูย้อนหลัง ข้อมูลใหม่ยังเข้า buffer, alarm และ log ทำงานตามปกติ
+- โหมดแกนเวลา: ป้ายแกนและ tooltip เปลี่ยนเป็นเวลาจริง `HH:MM:SS` (ทศนิยมตามระดับซูม)
+- ย้อนได้ไกลเท่าที่ `buffer_size` เก็บไว้
+- status bar ขึ้น `HISTORY` ให้รู้ว่าไม่ได้ดู live อยู่
+
+> **ล้อเมาส์:** backend Qt ของ OpenCV ขยายภาพแบบ pixel เองทุกครั้งที่หมุนล้อ และปิดไม่ได้ จึงไม่ใช้ล้อ ให้ใช้ Z/X หรือลากขวาแทน
+
+### 12. บันทึกลงไฟล์ต่อเนื่อง (logging)
+
+```python
+plot.log_to("logs/", rotate=3600)   # ไฟล์ใหม่ทุก 1 ชั่วโมง (None = ไฟล์เดียว)
+...
+files = plot.stop_logging()          # flush + ปิด, คืนรายชื่อไฟล์
+```
+
+ได้ไฟล์ 2 ชุด:
+
+| ไฟล์ | คอลัมน์ | เนื้อหา |
+|---|---|---|
+| `liveplot_<เวลาเริ่ม>.csv` | `t,series,value` | **ทุก sample** ที่ push เข้ามา (ไม่ใช่แค่ที่อยู่บนจอ) |
+| `liveplot_<เวลาเริ่ม>_events.csv` | `t,kind,series,detail` | alarm, clear, stale, recover, marker |
+
+เขียนไฟล์บน background thread ทำให้ `push()` ไม่ต้องรอดิสก์ (วัดได้ > 2 ล้าน sample/วินาที รวมเวลา flush) · `close()` ปิด log ให้อัตโนมัติ
+
+### 13. Export CSV, screenshot, วิดีโอ
+
+```python
+path = plot.export_csv()                 # ปุ่ม E · ข้อมูลใน buffer ทั้งหมด → series,t,value
+path = plot.export_csv("run1.csv")
+img = plot.canvas                        # ภาพปัจจุบัน (H×W×3 BGR numpy)
+```
+
+| ปุ่ม | ผล | ไฟล์ |
+|---|---|---|
+| **S** | screenshot | `liveplot_<เวลา>.png` |
+| **V** | เริ่ม/หยุดอัดวิดีโอ (fps ตามที่วัดได้จริง) | `liveplot_<เวลา>.mp4` |
+| **E** | export CSV | `liveplot_<เวลา>.csv` |
+
+ไฟล์ทั้งหมดไปที่ `PlotConfig(screenshot_dir=...)` (ค่าเริ่มต้นคือโฟลเดอร์ปัจจุบัน)
+
+### 14. ต่อแหล่งข้อมูล (UDP / Serial / MQTT)
+
+```python
+from live_plot import LivePlot, PlotConfig, sources
+
+plot = LivePlot(PlotConfig(time_window=10, stale_after=2))
+
+src = sources.udp(plot, port=9000)                                     # datagram ละบรรทัดหรือหลายบรรทัด
+src = sources.serial(plot, "/dev/ttyUSB0", 115200, names=["x", "y"])   # Windows: "COM3"
+src = sources.mqtt(plot, "broker.local", "plant/#", username="u", password="p")
+
+plot.show()
+src.stop()
+print(src.count, src.errors)    # จำนวนค่าที่รับได้ / ข้อความที่อ่านไม่ออก
+```
+
+รูปแบบข้อความที่อ่านได้ (หนึ่งข้อความต่อบรรทัด / datagram / MQTT payload):
+
+| ข้อความ | ได้ series |
+|---|---|
+| `1.2,3.4,5` หรือ `1.2 3.4` หรือ `1;2` | `names` ตามลำดับ ไม่ระบุ → `ch0`, `ch1`, … |
+| `temp=21.5 hum=40` หรือ `temp:21.5,hum:40` | `temp`, `hum` |
+| `{"temp": 21.5, "on": true}` | `temp` (ใช้เฉพาะค่าตัวเลข) |
+| `21.5` (MQTT topic `plant/boiler/temp`) | `temp` (ชื่อชั้นสุดท้ายของ topic) |
+
+- series ใหม่สร้างให้อัตโนมัติเมื่อเห็นครั้งแรก
+- อ่านบน background thread ช่องที่อ่านไม่ออกถูกข้ามไป ข้อความที่ไม่ได้ค่าเลยนับใน `errors`
+- ถอดสาย serial → ตัวอ่านหยุดเอง ใช้ `stale_after` ช่วยแจ้งบนจอ
+- อยาก parse เอง: `sources.parse_line("temp=1 hum=2")` → `{"temp": 1.0, "hum": 2.0}`
+
+ฝั่งอุปกรณ์ เช่น Arduino:
+
+```cpp
+Serial.print(analogRead(A0)); Serial.print(','); Serial.println(analogRead(A1));
+```
+
+### 15. ดูผ่านเว็บ / มือถือ
+
+```python
+plot.serve(8080)                       # http://127.0.0.1:8080
+plot.serve(8080, host="0.0.0.0")       # ให้เครื่องอื่นใน LAN ดูได้ (ดูอย่างเดียว)
+plot.serve(8080, fps=10, quality=80)   # ปรับ fps / คุณภาพ JPEG
+plot.stop_serving()
+```
+
+| Endpoint | ให้อะไร |
+|---|---|
+| `/` | หน้าเว็บเต็มจอ ปรับตามขนาดหน้าจอมือถือ |
+| `/stream` | MJPEG (`multipart/x-mixed-replace`) ใช้กับ `<img>` หรือ VLC ได้ |
+| `/snapshot.jpg` | ภาพเดียว ณ ตอนนี้ |
+
+**Headless** (server ไม่มีจอ, Raspberry Pi, Docker): ไม่ต้องเปิดหน้าต่าง server วาดภาพเอง
+
+```python
+plot = LivePlot(PlotConfig(time_window=30))
+plot.add_series("temp")
+sources.mqtt(plot, "localhost", "plant/temp")
+plot.serve(8080, host="0.0.0.0", block=True)   # Ctrl+C เพื่อหยุด
+```
+
+ใช้กับ `Dashboard` ได้ (ส่งทั้งกริด) · stdlib ล้วน ไม่มี dependency เพิ่ม
+
+> ⚠️ ไม่มีระบบรหัสผ่าน ถ้าใช้ `host="0.0.0.0"` ทุกคนในเครือข่ายเดียวกันดูได้ ถ้าจะเปิดออกอินเทอร์เน็ตให้วางหลัง reverse proxy ที่มี auth
+
+### 16. Theme
+
+<img src="docs/images/themes.png" alt="theme dark, light และ midnight เทียบกัน" width="100%">
+
+```python
+PlotConfig(theme="dark")     # "dark" (ค่าเริ่มต้น) · "light" · "midnight"
+plot.set_theme("light")      # เปลี่ยนระหว่างรัน · ปุ่ม T วนทุก theme
+```
+
+สร้าง theme เอง (สีเป็น BGR):
+
+```python
+from dataclasses import replace
+from live_plot import DARK_THEME, register_theme
+
+register_theme(replace(DARK_THEME, name="ocean", bg=(40, 24, 10), grid_major=(70, 50, 30)))
+plot.set_theme("ocean")
+```
+
+palette ของ theme ในตัวผ่านการตรวจ: ความต่างของสีสำหรับคนตาบอดสี และความเข้มที่อ่านง่ายบนพื้นของแต่ละ theme
+
+### 17. จอ HiDPI
+
+LivePlot ตรวจ scale ของจอให้อัตโนมัติ (Linux: `Xft.dpi`, Windows: system DPI) แล้ววาดที่ความละเอียดจริง ภาพคมไม่เบลอ ถ้าต้องการกำหนดเอง:
+
+```bash
+LIVEPLOT_SCALE=1.5 python app.py          # environment variable
+```
+```python
+PlotConfig(scale=2.0)                     # หรือต่อกราฟ
+```
+
+`width`, `height` และ `margin_*` ใน `PlotConfig` เป็นหน่วย logical หน้าต่างจริงจะใหญ่ขึ้นตาม scale
+
+### 18. ใช้ร่วมกับ OpenCV ของคุณเอง
+
+`update()` คืนภาพเป็น numpy array โดยไม่เปิดหน้าต่าง เอาไปซ้อนบนภาพกล้องได้:
+
+```python
+plot = LivePlot(PlotConfig(width=400, height=200, title="Confidence",
+                           show_shortcuts_hint=False, show_fps=False))
+while True:
+    ok, frame = cap.read()
+    chart = plot.update("conf", detect(frame))
+    h, w = chart.shape[:2]
+    frame[-h:, -w:] = chart                 # มุมขวาล่าง
+    cv2.imshow("Camera", frame)
+    if cv2.waitKey(1) & 0xFF == ord("q"):
+        break
 ```
 
 ---
 
-## 7. Theme System
+## ปุ่มลัดและเมาส์
 
-### 3 Built-in Themes
-
-```python
-plot.set_theme("dark")       # default — พื้นเข้ม ตาไม่ล้า
-plot.set_theme("light")      # พื้นขาว — สำหรับ screenshot/report
-plot.set_theme("midnight")   # พื้นดำอมน้ำเงิน — โทนอบอุ่น
-```
-
-หรือกด **T** ขณะรัน demo เพื่อสลับ theme แบบ live
-
-### สร้าง Custom Theme
-
-```python
-from live_plot import Theme, register_theme
-
-my_theme = Theme(
-    name="cyberpunk",
-    bg=(10, 5, 25),
-    grid_major=(40, 20, 60),
-    grid_minor=(25, 12, 40),
-    grid_center=(60, 30, 80),
-    border=(50, 25, 70),
-    axis_label=(150, 100, 200),
-    title=(220, 150, 255),
-    value_text=(200, 130, 240),
-    fps_text=(80, 50, 110),
-    legend_bg=(15, 8, 30),
-    legend_alpha=0.75,
-    series_colors=(
-        (255, 0, 255),     # Neon pink
-        (0, 255, 200),     # Cyan
-        (0, 200, 255),     # Amber
-        (255, 100, 0),     # Blue
-    ),
-)
-
-register_theme(my_theme)
-
-plot = LivePlot(PlotConfig(theme="cyberpunk"))
-# หรือตอน runtime:
-plot.set_theme("cyberpunk")
-```
-
----
-
-## 8. Keyboard Shortcuts & Mouse
-
-### Keyboard Shortcuts
-
-ทำงานอัตโนมัติเมื่อใช้ `step()` / `step_all()` / `refresh()` / `show()`:
+ใช้ได้อัตโนมัติเมื่อใช้ `step()`, `step_all()`, `refresh()` หรือ `show()`
 
 | ปุ่ม | การทำงาน |
 |---|---|
-| **Q** หรือ **ESC** | ออกจากโปรแกรม |
-| **P** หรือ **Space** | Pause / Resume (หยุดรับข้อมูลชั่วคราว) |
-| **S** | บันทึก Screenshot (PNG) |
-| **V** | เริ่ม/หยุด บันทึก Video (MP4) |
-| **R** | Reset — ล้างข้อมูลทุก series |
-| **T** | สลับ Theme (dark → light → midnight → ...) |
-| **E** | Export ข้อมูลทุก series เป็น CSV |
-| **A** | สลับ Y auto-scale ↔ ค้างช่วงที่เห็นอยู่ |
-| **M** | ปักหมุด event (M1, M2, ...) ที่ sample ล่าสุด |
-| **I** | แสดง/ซ่อน การ์ดสถิติ min / avg / max / sd ของช่วงที่เห็น |
-| **Z** / **X** | Zoom แกน X เข้า / ออก (รอบตำแหน่งเมาส์) |
-| **ลากซ้าย** | เลื่อนดูย้อนหลัง (ข้อมูลใหม่ยังเข้า buffer ตามปกติ) |
-| **ลากขวา** | เลือกช่วงแล้ว zoom เข้า |
-| **L** / **ดับเบิลคลิก** | กลับ live |
-| **+** / **-** | เพิ่ม/ลด target FPS ทีละ 10 |
+| **Q** / **Esc** | ออก |
+| **P** / **Space** | หยุด / เล่นต่อ (ระหว่างหยุด ข้อมูลใหม่จะถูกทิ้ง) |
+| **S** | Screenshot (PNG) |
+| **V** | เริ่ม / หยุดอัดวิดีโอ (MP4) |
+| **E** | Export CSV |
+| **R** | ล้างข้อมูลทุกเส้น |
+| **T** | สลับ theme |
+| **A** | auto-scale ↔ ค้างช่วงแกน Y ที่เห็น |
+| **M** | ปักหมุด event (M1, M2, …) |
+| **I** | แสดง / ซ่อนการ์ดสถิติ |
+| **Z** / **X** | ซูมแกน X เข้า / ออก |
+| **L** | กลับ live |
+| **+** / **−** | target FPS ±10 |
 
-ปิด keyboard shortcuts:
+| เมาส์ | การทำงาน |
+|---|---|
+| เลื่อนในกราฟ | crosshair + tooltip ค่าทุกเส้น ณ ตำแหน่งนั้น |
+| ลากซ้าย | เลื่อนดูย้อนหลัง |
+| ลากขวา | เลือกช่วงเพื่อซูม |
+| ดับเบิลคลิก | กลับ live |
 
-```python
-PlotConfig(enable_keyboard=False)
-```
-
-### Mouse Tooltip
-
-เลื่อนเมาส์เข้าไปใน plot area → เห็นเส้น crosshair แนวตั้ง + ค่าของทุก series ที่ตำแหน่งนั้น
-
-ปิด tooltip:
-
-```python
-PlotConfig(enable_mouse_tooltip=False)
-```
+ปิดได้ด้วย `PlotConfig(enable_keyboard=False)` และ `PlotConfig(enable_mouse_tooltip=False)`
 
 ---
 
-## 9. Screenshot & Video Recording
+## API Reference
 
-### Screenshot (กด S)
+ทุกอย่าง import จาก `live_plot` ได้โดยตรง
 
-```
-liveplot_20260219_143052_123.png   ← บันทึกที่ screenshot_dir
-```
-
-### Screenshot จากโค้ด
+### `LivePlot`
 
 ```python
-from live_plot import save_screenshot
-
-img = plot.update("data", value)
-path = save_screenshot(img, directory="./captures")
-print(f"Saved to {path}")
+LivePlot(config: PlotConfig | None = None, *, window_name: str = "LivePlot")
 ```
 
-### Video Recording (กด V)
+หน้าต่างจะเปิดเมื่อแสดงครั้งแรกด้วย `step` / `refresh` / `show` · `update()` อย่างเดียวไม่เปิดหน้าต่าง
 
-กด V ครั้งแรก → เริ่มบันทึก
-กด V อีกครั้ง → หยุดบันทึก
+#### Series
 
-```
-liveplot_20260219_143100.mp4    ← codec: mp4v (ทำงานทั้ง Windows/Linux)
-```
+| Method | คืนค่า | รายละเอียด |
+|---|---|---|
+| `add_series(name, config=None)` | `self` | เพิ่มเส้น `config: SeriesConfig` ไม่ระบุสี = สีถัดไปของ theme |
+| `remove_series(name)` | `self` | ลบเส้น |
+| `clear(name=None)` | `None` | ล้างข้อมูลเส้นเดียว หรือทุกเส้นถ้าไม่ระบุ (= ปุ่ม R) |
 
-### Video จากโค้ด
+#### รับข้อมูลและวาด
+
+| Method | คืนค่า | รายละเอียด |
+|---|---|---|
+| `push(value)` / `push(name, value, *, t=None)` | `self` | เก็บข้อมูลโดยไม่วาด · thread-safe · `value` เป็นค่าเดี่ยว, list หรือ numpy array · `t` เป็นวินาที (ค่าเดี่ยวหรือ array ยาวเท่า value) ไม่ระบุ = `time.time()` · แบบไม่มีชื่อใช้ series เริ่มต้น `"_default"` |
+| `push_all(data: dict)` | `self` | `push` หลายเส้นพร้อมกัน `{"a": 1.0, "b": array}` |
+| `refresh()` | `bool` | วาด + แสดง + รับปุ่ม ถ้าถึงเวลาเฟรม ไม่งั้นคืนทันที · ไม่เคย sleep · `True` = ผู้ใช้ขอออก |
+| `show()` | `None` | วาดและแสดงไปเรื่อยๆ จนผู้ใช้ออก (block แบบ `plt.show()`) |
+| `step(value)` / `step(name, value, color=None)` | `bool` | ใส่ข้อมูล + วาด + แสดง + รับปุ่ม + คุม FPS · `True` = ออก |
+| `step_all(data: dict)` | `bool` | `step` หลายเส้น · `step_all({})` วาดอย่างเดียว |
+| `update(value)` / `update(name, value, color=None)` | `np.ndarray` | ใส่ข้อมูล + วาดลงภาพ ไม่แสดงหน้าต่าง |
+| `update_all(data: dict)` | `np.ndarray` | `update` หลายเส้น วาดครั้งเดียว |
+
+ออกด้วยปุ่ม Q / Esc หรือปิดหน้าต่าง → LivePlot เรียก `close()` ให้เอง
+
+#### Monitoring
+
+| Method / attribute | คืนค่า | รายละเอียด |
+|---|---|---|
+| `add_zone(lo, hi, level="warning", label="", *, color=None)` | `self` | แถบสีช่วงค่า `None` = ไม่มีขอบ · `level` เป็น good / warning / serious / critical (อื่นๆ → `ValueError`) |
+| `clear_zones()` | `None` | ลบทุก zone |
+| `add_threshold(value, label="", *, color=None, above=True, on_alarm=None, hysteresis=0.0, delay=0.0, on_clear=None)` | `self` | เส้นจำกัด + alarm · callback `(series, value, threshold)` |
+| `clear_thresholds()` | `None` | ลบทุก threshold และ alarm |
+| `alarms` | `list[(str, Threshold)]` | เส้นที่กำลัง alarm อยู่ |
+| `on_stale` | attribute | `callback(series, seconds)` เมื่อเส้นเงียบเกิน `stale_after` |
+| `on_recover` | attribute | `callback(series)` เมื่อข้อมูลกลับมา |
+| `mark(label="", t=None)` | `self` | ปักหมุด event ที่ sample ล่าสุด หรือเวลา `t` |
+| `clear_markers()` | `None` | ลบทุก marker |
+| `show_stats` | `bool` (ตั้งค่าได้) | การ์ดสถิติ (= ปุ่ม I) |
+
+#### History และแกน
+
+| Method | คืนค่า | รายละเอียด |
+|---|---|---|
+| `zoom_x(factor, at=None)` | `self` | ซูมแกน X `factor < 1` = เข้า · `at` = ตำแหน่ง 0..1 ที่เป็นจุดศูนย์กลาง (ค่าเริ่มต้นตรงกลาง) |
+| `pan_x(fraction)` | `self` | เลื่อนเป็นสัดส่วนของความกว้าง ลบ = ย้อนหลัง |
+| `go_live()` | `self` | ออกจาก history |
+| `set_y_limits(y_min, y_max)` | `None` | เปลี่ยนช่วงแกน Y แบบ fixed |
+| `toggle_auto_scale()` | `AutoScaleMode` | ค้างช่วงที่เห็น ↔ กลับเป็นโหมด auto เดิม (= ปุ่ม A) |
+
+#### บันทึก, ส่งออก, เว็บ
+
+| Method | คืนค่า | รายละเอียด |
+|---|---|---|
+| `log_to(directory, rotate=3600)` | `self` | บันทึกทุก sample + event ลง CSV ต่อเนื่อง · `rotate` วินาที หรือ `None` |
+| `stop_logging()` | `list[str]` | ปิด log คืน path ของไฟล์ทั้งหมด |
+| `export_csv(path=None)` | `str` | buffer ทั้งหมด → CSV `series,t,value` |
+| `serve(port=8080, host="127.0.0.1", *, fps=10.0, quality=80, block=False)` | `WebServer` | MJPEG server · `.url`, `.frames_sent`, `.stop()` · `port=0` = สุ่ม port ว่าง |
+| `stop_serving()` | `None` | ปิด web server |
+
+#### หน้าต่างและสถานะ
+
+| Method / property | คืนค่า | รายละเอียด |
+|---|---|---|
+| `set_theme(name)` | `None` | เปลี่ยน theme เส้นที่ใช้สีอัตโนมัติจะเปลี่ยนสีตาม |
+| `paused` | `bool` (ตั้งค่าได้) | หยุดรับข้อมูล (= ปุ่ม P) |
+| `fps` | `float` | FPS ที่วัดได้จริง |
+| `canvas` | `np.ndarray` | ภาพล่าสุด H×W×3 BGR |
+| `close()` | `None` | ปิดหน้าต่างของตัวเอง, video, log, web server · เรียกซ้ำได้ |
+| `LivePlot.from_legacy(w, h, yLimit, interval, invert, char)` | `LivePlot` | สร้างแบบ constructor ของ v1 |
+
+### `Dashboard` และ `subplots`
 
 ```python
-from live_plot import VideoRecorder
+Dashboard(rows, cols, *, cell_size=(640, 280), window_name="LivePlot Dashboard",
+          target_fps=60, theme="dark", screenshot_dir=".")
 
-recorder = VideoRecorder(width=800, height=480, fps=30)
-recorder.start()
-
-while True:
-    img = plot.update("data", value)
-    recorder.write_frame(img)
-    if should_stop:
-        break
-
-path = recorder.stop()
-print(f"Recorded to {path}")
+subplots(rows=1, cols=1, *, titles=None, cell_size=(640, 280), window_name="LivePlot Dashboard",
+         target_fps=60, theme="dark", **plot_kwargs) -> tuple[Dashboard, list[LivePlot]]
 ```
+
+| Method / property | รายละเอียด |
+|---|---|
+| `add_plot(row, col, config=None)` | สร้าง `LivePlot` ในช่อง (row, col) ขนาดมาจาก `cell_size` |
+| `plots` | รายการกราฟทุกช่อง เรียงตามแถว |
+| `refresh()` · `show()` · `step_all({})` | วาด / แสดงทั้งกริด (เหมือน `LivePlot`) |
+| `paused` · `show_stats` · `set_theme()` · `toggle_auto_scale()` · `clear()` | มีผลกับทุกช่อง |
+| `mark(label, t)` · `go_live()` | ทุกช่อง |
+| `zoom_x(factor, at)` | ช่องใต้เมาส์ (หรือทุกช่องถ้าเมาส์ไม่อยู่ในหน้าต่าง) |
+| `log_to()` · `stop_logging()` · `export_csv()` | ไฟล์เดียวรวมทุกช่อง series = `<title>/<series>` |
+| `serve()` | สตรีมทั้งกริด |
+| `close()` | ปิดทุกอย่าง |
+
+`subplots()` ส่ง `**plot_kwargs` (เช่น `time_window`, `auto_scale`, `y_min`, `buffer_size`, `stale_after`) เข้า `PlotConfig` ของทุกช่อง และใช้ `titles[i]` เป็นชื่อแต่ละช่อง
+
+### `PlotConfig`
+
+| Field | ค่าเริ่มต้น | ความหมาย |
+|---|---|---|
+| **ขนาด** | | |
+| `width`, `height` | `800`, `480` | ขนาดภาพ (logical px) |
+| `margin_left`, `margin_top`, `margin_right`, `margin_bottom` | `64`, `50`, `20`, `40` | ระยะขอบรอบพื้นที่กราฟ |
+| `scale` | `None` | HiDPI scale · `None` = `LIVEPLOT_SCALE` หรือตรวจอัตโนมัติ |
+| **แกน Y** | | |
+| `y_min`, `y_max` | `0.0`, `100.0` | ช่วงแกนในโหมด FIXED (และค่าเริ่มต้นของ auto) |
+| `auto_scale` | `AutoScaleMode.FIXED` | `FIXED` · `AUTO` · `AUTO_EXPAND` |
+| `auto_scale_padding` | `0.1` | เว้นขอบบน/ล่าง (สัดส่วนของช่วง) |
+| `y_min_span` | `0.0` | auto-scale ไม่แคบกว่านี้ |
+| `y_floor`, `y_ceil` | `None` | auto-scale ไม่ต่ำ / สูงกว่านี้ |
+| `smooth_auto_scale` | `True` | แกนเลื่อนแบบนุ่มนวล |
+| `auto_scale_speed` | `0.15` | ความเร็วการเลื่อน (0..1) |
+| `invert_y` | `True` | `True` = ค่ามากอยู่บน (ปกติ) |
+| `grid_y_divisions` | `5` | จำนวนช่องตารางแกน Y โดยประมาณ (ปัดเป็นเลขกลม) |
+| **ข้อมูล** | | |
+| `buffer_size` | `None` | จำนวน sample ต่อเส้น · `None` = 200 หรือ 100,000 ถ้าตั้ง `time_window` |
+| `time_window` | `None` | วินาทีที่แสดง · ตั้งแล้วแกน X เป็นเวลา |
+| `stale_after` | `None` | วินาทีไม่มีข้อมูลก่อนขึ้น NO DATA · `None` = ปิด |
+| **การแสดงผล** | | |
+| `title` | `""` | ชื่อกราฟ (มุมซ้ายบน) |
+| `theme` | `"dark"` | `"dark"` · `"light"` · `"midnight"` · ชื่อที่ register เอง |
+| `show_legend` | `True` | หัวกราฟ: ชื่อ + ค่าล่าสุดของแต่ละเส้น |
+| `show_stats` | `False` | การ์ดสถิติ |
+| `show_fps` | `True` | FPS มุมขวาล่าง |
+| `show_zero_line` | `True` | เส้นที่ 0 เมื่ออยู่ในช่วง |
+| `show_shortcuts_hint` | `True` | แถบปุ่มลัดด้านล่าง |
+| `antialiased` | `True` | เส้นแบบ anti-aliased |
+| **การโต้ตอบ** | | |
+| `enable_keyboard` | `True` | ปุ่มลัด |
+| `enable_mouse_tooltip` | `True` | crosshair + tooltip |
+| `screenshot_dir` | `"."` | โฟลเดอร์สำหรับ PNG / MP4 / CSV |
+| `target_fps` | `60` | FPS เป้าหมาย · `0` = ไม่จำกัด |
+| **เลิกใช้แล้ว** | | |
+| `min_update_interval` | `0` | ไม่มีผลแล้ว ใช้ `push()` + `refresh()` แทน |
+| `grid_x_spacing` | `50` | ไม่มีผลแล้ว (เก็บไว้ให้โค้ดเก่ารันได้) |
+
+property ที่คำนวณให้: `plot_x`, `plot_y`, `plot_w`, `plot_h` (กรอบพื้นที่กราฟ)
+
+### `SeriesConfig`
+
+| Field | ค่าเริ่มต้น | ความหมาย |
+|---|---|---|
+| `label` | `""` | ชื่อที่แสดง (ว่าง = ใช้ชื่อ series) |
+| `color` | `None` | BGR · `None` = palette ของ theme |
+| `line_width` | `1` | ความหนาเส้น (logical px) |
+| `show_dot` | `True` | จุดที่ค่าล่าสุด |
+| `dot_radius` | `3` | ขนาดจุด |
+| `show_value` | `True` | แสดงค่าล่าสุดที่หัวกราฟ |
+| `show_glow` | `False` | วงเรืองแสงรอบจุดล่าสุด |
+
+### `Threshold` และ `Zone`
+
+```python
+Threshold(value, label="", color=(61, 60, 220), above=True,
+          on_alarm=None, hysteresis=0.0, delay=0.0, on_clear=None)
+Zone(lo, hi, level="warning", label="", color=None)
+```
+
+ปกติไม่ต้องสร้างเอง ใช้ `add_threshold()` / `add_zone()` · `hysteresis` และ `delay` ต้องไม่ติดลบ · `Zone` สลับ `lo`/`hi` ให้ถ้าใส่กลับด้าน
+
+### `AutoScaleMode`
+
+| ค่า | พฤติกรรม |
+|---|---|
+| `FIXED` | ใช้ `y_min` / `y_max` ตลอด |
+| `AUTO` | พอดีกับข้อมูลที่เห็น ขยายและหด |
+| `AUTO_EXPAND` | ขยายอย่างเดียว เหมาะกับกราฟที่อยากให้แกนนิ่ง |
+
+### `sources`
+
+| Function | รายละเอียด |
+|---|---|
+| `udp(plot, port, host="0.0.0.0", names=None)` | ฟัง UDP · หนึ่งบรรทัดใน datagram = หนึ่งข้อความ |
+| `serial(plot, port, baudrate=115200, names=None, **serial_kwargs)` | อ่านทีละบรรทัดจาก serial (ต้องมี `pyserial`) · `serial_kwargs` ส่งต่อให้ `serial.Serial` |
+| `mqtt(plot, broker, topic, port=1883, names=None, username=None, password=None)` | subscribe topic (ใช้ wildcard ได้) (ต้องมี `paho-mqtt` 1.x หรือ 2.x) |
+| `parse_line(text, names=None)` | แปลงข้อความเป็น `{series: float}` |
+
+ทุกตัวคืน `Source` ที่มี `.stop(timeout=2.0)`, `.running`, `.count`, `.errors`
+
+### Theme
+
+| ชื่อ | รายละเอียด |
+|---|---|
+| `Theme` | dataclass: `name`, `bg`, `grid_major`, `grid_minor`, `grid_center`, `border`, `axis_label`, `title`, `value_text`, `fps_text`, `legend_bg`, `legend_alpha`, `series_colors` (สี BGR ทั้งหมด) |
+| `DARK_THEME`, `LIGHT_THEME`, `MIDNIGHT_THEME` | theme ในตัว |
+| `get_theme(name)` | ดึง theme ตามชื่อ (`KeyError` ถ้าไม่มี) |
+| `register_theme(theme)` | เพิ่ม theme ใช้ได้ทั้ง `PlotConfig(theme=...)`, `set_theme()` และปุ่ม T |
+
+### เครื่องมือระดับล่าง
+
+ใช้เมื่อสร้าง loop หรือ UI เอง
+
+| ชื่อ | รายละเอียด |
+|---|---|
+| `export_csv(series_map, order, path=None, directory=".", labels=None)` | เขียน CSV จาก dict ของ series |
+| `save_screenshot(canvas, directory=".")` | บันทึก PNG คืน path |
+| `VideoRecorder(width, height, fps=30.0, directory=".")` | `.start(fps=None)`, `.write_frame(img)`, `.stop()`, `.is_recording`, `.filepath` |
+| `MouseTracker` | ติดตามเมาส์บนหน้าต่าง OpenCV: `.attach(window_name)`, `.position`, `.drain()` |
+| `process_key(key)` | แปลง key code → `KeyAction` |
+| `FrameTimer`, `TimingStrategy` | คุม FPS ข้ามแพลตฟอร์ม: `ADAPTIVE` (ค่าเริ่มต้น), `HYBRID` (แม่นที่สุด), `UNLIMITED` |
+| `PlatformInfo`, `apply_platform_fixes()`, `cleanup_platform()` | ตรวจ OS, เพิ่มความละเอียด timer บน Windows, HiDPI · LivePlot เรียกให้เองอยู่แล้ว |
+
+### Environment variables
+
+| ตัวแปร | ผล |
+|---|---|
+| `LIVEPLOT_SCALE` | บังคับ HiDPI scale เช่น `1.5` |
+| `QT_QPA_PLATFORM` | บน Wayland LivePlot ตั้งเป็น `xcb` ให้ ถ้าคุณตั้งไว้เองจะใช้ค่าของคุณ |
+| `QT_FONT_DPI` | LivePlot ตั้งเป็น `96` เพื่อไม่ให้ Qt ขยายภาพซ้ำ ถ้าคุณตั้งไว้เองจะใช้ค่าของคุณ |
 
 ---
 
-## 10. ตัวอย่างการใช้งานจริง
+## ประสิทธิภาพ
 
-### 10.1 Arduino Sensor Monitoring
+วัดบน Linux, Python 3.13 (`LIVEPLOT_SCALE=1`, 800×480):
+
+| งาน | ผล |
+|---|---|
+| วาด 8 เส้น × 2,000 จุด | ~9 ms/เฟรม |
+| วาด 8 เส้น × 20,000 จุด | ~8 ms/เฟรม |
+| วาด 8 เส้น × 200,000 จุด | ~13 ms/เฟรม (แกนเวลา ~16 ms) |
+| `push()` ทีละ batch 1,000 ค่า | ~386 ล้าน sample/วินาที |
+| `push()` ทีละค่า | ~1 ล้าน sample/วินาที |
+| `push()` + `log_to()` (รวม flush ลงดิสก์) | ~2.2 ล้าน sample/วินาที |
+| UDP / MQTT (ทดสอบกับโปรเซสอุปกรณ์แยก) | ไม่หาย: 1166/1166 และ 894/894 ค่า |
+| เว็บ MJPEG (ขอ 15 fps) | client ได้ ~14 fps ทั้งแบบมีหน้าต่างและ headless |
+
+เคล็ดลับ:
+
+- ข้อมูลเกินความกว้างจอจะถูกย่อเป็น min/max/mean ต่อคอลัมน์ pixel อัตโนมัติ ไม่ต้องลดข้อมูลเอง
+- ส่งเป็น numpy batch เร็วกว่าส่งทีละค่าหลายร้อยเท่า
+- ภาพพื้นหลัง (grid, แกน, zone) ถูก cache ไว้ วาดใหม่เฉพาะเมื่อแกนเปลี่ยน
+
+---
+
+## ตัวอย่างงานจริง
+
+<details>
+<summary><b>Arduino / ESP32 ผ่าน Serial</b></summary>
 
 ```python
-import serial
-from live_plot import LivePlot, PlotConfig, SeriesConfig
+from live_plot import LivePlot, PlotConfig, sources
 
-plot = LivePlot(PlotConfig(
-    title="Arduino ADC", y_min=0, y_max=1023,
-    buffer_size=500, target_fps=30,
-))
-plot.add_series("a0", SeriesConfig(label="A0"))
-
-ser = serial.Serial('/dev/ttyUSB0', 9600)
-
-while True:
-    line = ser.readline().decode().strip()
-    try:
-        value = float(line)
-    except ValueError:
-        value = None              # LivePlot handles None gracefully
-
-    if plot.step("a0", value):
-        break
+plot = LivePlot(PlotConfig(title="Arduino", time_window=10, y_min=0, y_max=1023, stale_after=1))
+src = sources.serial(plot, "/dev/ttyUSB0", 115200, names=["A0", "A1"])   # Windows: "COM3"
+plot.log_to("logs/")
+plot.show()
+src.stop()
 ```
+</details>
 
-### 10.2 Computer Vision + Plot Overlay
+<details>
+<summary><b>เครื่องจักรหลายตัวผ่าน MQTT + แจ้งเตือน</b></summary>
 
 ```python
-import cv2
-from live_plot import LivePlot, PlotConfig, SeriesConfig
+from live_plot import AutoScaleMode, sources, subplots
 
-plot = LivePlot(PlotConfig(
-    width=400, height=200,
-    title="Confidence", y_min=0, y_max=100,
-    margin_left=50, margin_top=35, margin_bottom=25,
-    show_shortcuts_hint=False,
-))
-plot.add_series("conf", SeriesConfig(label="Confidence %"))
-
-cap = cv2.VideoCapture(0)
-
-while True:
-    ret, frame = cap.read()
-    confidence = detect_face(frame)              # your function
-
-    plot_img = plot.update("conf", confidence)   # render only (no display)
-
-    # Overlay plot on bottom-right corner of camera frame
-    h, w = plot_img.shape[:2]
-    frame[-h:, -w:] = plot_img
-
-    cv2.imshow("Camera", frame)
-    if cv2.waitKey(1) & 0xFF == ord('q'):
-        break
+dash, (boiler, pump) = subplots(1, 2, titles=["Boiler", "Pump"], time_window=60,
+                                auto_scale=AutoScaleMode.AUTO, stale_after=5)
+boiler.add_zone(90, None, "critical", "hot")
+boiler.add_threshold(95, "trip", delay=2, hysteresis=3,
+                     on_alarm=lambda s, v, th: print(f"TRIP {s}={v:.1f}"))
+sources.mqtt(boiler, "broker.local", "plant/boiler/#")
+sources.mqtt(pump, "broker.local", "plant/pump")      # payload JSON {"rpm": .., "amps": ..}
+dash.log_to("logs/", rotate=3600)
+dash.serve(8080, host="0.0.0.0")                       # ดูจากมือถือได้ด้วย
+dash.show()
 ```
+</details>
 
-### 10.3 Multi-Thread Network Monitor
+<details>
+<summary><b>Network traffic (หลาย thread)</b></summary>
 
 ```python
-import time, threading, psutil
-from live_plot import LivePlot, PlotConfig, SeriesConfig, AutoScaleMode
+import threading, time, psutil
+from live_plot import LivePlot, PlotConfig, AutoScaleMode, SeriesConfig
 
-plot = LivePlot(PlotConfig(
-    title="Network Traffic",
-    auto_scale=AutoScaleMode.AUTO,
-    buffer_size=300,
-    target_fps=30,
-))
-plot.add_series("rx", SeriesConfig(label="RX KB/s", color=(100, 255, 100)))
-plot.add_series("tx", SeriesConfig(label="TX KB/s", color=(255, 100, 100)))
+plot = LivePlot(PlotConfig(title="Network KB/s", time_window=60, auto_scale=AutoScaleMode.AUTO, y_floor=0))
+plot.add_series("rx", SeriesConfig(label="RX")).add_series("tx", SeriesConfig(label="TX"))
 
 def monitor():
-    """Background thread — thread-safe!"""
     prev = psutil.net_io_counters()
     while True:
         time.sleep(0.1)
-        curr = psutil.net_io_counters()
-        # update() is thread-safe → call from any thread
-        plot.update_all({
-            "rx": (curr.bytes_recv - prev.bytes_recv) / 102.4,
-            "tx": (curr.bytes_sent - prev.bytes_sent) / 102.4,
-        })
-        prev = curr
+        cur = psutil.net_io_counters()
+        plot.push_all({"rx": (cur.bytes_recv - prev.bytes_recv) / 102.4,
+                       "tx": (cur.bytes_sent - prev.bytes_sent) / 102.4})
+        prev = cur
 
 threading.Thread(target=monitor, daemon=True).start()
+plot.show()
+```
+</details>
 
-# Main thread handles display
-while True:
-    if plot.step_all({}):   # empty dict → just display latest render
+<details>
+<summary><b>ML training loss</b></summary>
+
+```python
+from live_plot import LivePlot, PlotConfig, AutoScaleMode, SeriesConfig
+
+plot = LivePlot(PlotConfig(title="Training", auto_scale=AutoScaleMode.AUTO, buffer_size=10_000,
+                           y_floor=0, show_fps=False))
+plot.add_series("train", SeriesConfig(label="train loss"))
+plot.add_series("val", SeriesConfig(label="val loss"))
+
+for step, batch in enumerate(loader):
+    plot.push("train", train_step(batch))
+    if step % 100 == 0:
+        plot.push("val", evaluate())
+    if step % 5000 == 0:
+        plot.mark(f"step {step}")
+    if plot.refresh():
         break
 ```
+</details>
 
-### 10.4 ML Training Loss with Auto-Scale
+<details>
+<summary><b>Headless บน Raspberry Pi (ดูผ่านเว็บอย่างเดียว)</b></summary>
 
 ```python
-from live_plot import LivePlot, PlotConfig, SeriesConfig, AutoScaleMode
+import threading, time
+from live_plot import LivePlot, PlotConfig
 
-plot = LivePlot(PlotConfig(
-    title="Training Progress",
-    auto_scale=AutoScaleMode.AUTO_EXPAND,
-    smooth_auto_scale=True,
-    auto_scale_speed=0.08,
-    buffer_size=1000,
-    show_fps=False,
-))
-plot.add_series("train", SeriesConfig(label="Train Loss", color=(255, 100, 100)))
-plot.add_series("val",   SeriesConfig(label="Val Loss",   color=(100, 200, 255)))
+plot = LivePlot(PlotConfig(title="CPU °C", time_window=120, stale_after=5))
+plot.add_series("cpu")
 
-for epoch in range(100):
-    train_loss = train_one_epoch(model, train_loader)
-    val_loss   = evaluate(model, val_loader)
+def read_temp():
+    while True:
+        plot.push("cpu", int(open("/sys/class/thermal/thermal_zone0/temp").read()) / 1000)
+        time.sleep(1)
 
-    if plot.step_all({"train": train_loss, "val": val_loss}):
-        break
+threading.Thread(target=read_temp, daemon=True).start()
+plot.serve(8080, host="0.0.0.0", block=True)   # เปิด http://<ip ของ pi>:8080
 ```
+</details>
 
 ---
 
-## 11. Backward Compatibility
+## แก้ปัญหา & FAQ
 
-### จากโค้ด v1 เดิม
+<details>
+<summary><b>หน้าต่างไม่ขึ้น / ค้าง</b></summary>
+
+ถ้าใช้ `update()` แล้ว `cv2.imshow()` เอง ต้องมี `cv2.waitKey(1)` ใน loop ด้วย · ถ้าใช้ `step()` / `refresh()` / `show()` LivePlot จัดการให้แล้ว
+</details>
+
+<details>
+<summary><b>เรียกจาก thread อื่นแล้วพัง</b></summary>
+
+GUI ของ OpenCV ต้องอยู่ใน main thread: `push()` / `update()` เรียกจาก thread ไหนก็ได้ แต่ `step()`, `refresh()` และ `show()` ต้องเรียกจาก main thread
+</details>
+
+<details>
+<summary><b>KeyError: Series 'xxx' not found</b></summary>
+
+ต้อง `add_series("xxx")` ก่อน `push("xxx", ...)` · ยกเว้นแบบไม่มีชื่อ `plot.push(25.0)` ที่สร้าง series ให้เอง และ `sources.*` ที่สร้างให้อัตโนมัติ
+</details>
+
+<details>
+<summary><b>ภาพเบลอ / ตัวหนังสือเล็กหรือใหญ่เกินบนจอ HiDPI</b></summary>
+
+ตั้ง `LIVEPLOT_SCALE=1.5` (หรือค่าของจอคุณ) หรือ `PlotConfig(scale=...)` ดู [HiDPI](#17-จอ-hidpi)
+</details>
+
+<details>
+<summary><b>Linux: "Could not find the Qt platform plugin 'wayland'"</b></summary>
+
+LivePlot ตั้ง `QT_QPA_PLATFORM=xcb` ให้อัตโนมัติก่อน import `cv2` (ใช้ X11 ผ่าน XWayland) · ถ้าโค้ดคุณ import `cv2` ก่อน `live_plot` ให้สลับลำดับ หรือ `export QT_QPA_PLATFORM=xcb`
+</details>
+
+<details>
+<summary><b>หมุนล้อเมาส์แล้วภาพขยายแตก</b></summary>
+
+backend Qt ของ OpenCV ขยายภาพเองทุกครั้งที่หมุนล้อ ปิดไม่ได้ · ใช้ Z/X หรือลากขวาเพื่อซูมแทน · ดับเบิลคลิกเพื่อกลับ live
+</details>
+
+<details>
+<summary><b>อัดวิดีโอไม่ได้ (Linux)</b></summary>
+
+ติดตั้ง codec: `sudo apt install ffmpeg`
+</details>
+
+<details>
+<summary><b>ไฟล์ screenshot / CSV ไปอยู่ไหน</b></summary>
+
+โฟลเดอร์ปัจจุบัน เปลี่ยนด้วย `PlotConfig(screenshot_dir="captures/")` · log อยู่ในโฟลเดอร์ที่ส่งให้ `log_to()`
+</details>
+
+<details>
+<summary><b>ย้ายจากโค้ด v1 / v2</b></summary>
 
 ```python
-# ──── v1 (เดิม) ────
-from live_plot_v1 import LivePlot
-xPlot = LivePlot(w=1200, yLimit=[-100, 100], interval=0.01)
-img = xPlot.update(int(math.sin(math.radians(x)) * 100))
-cv2.imshow("Image", img)
-
-# ──── v3 (ใหม่) ── เปลี่ยนแค่ 2 บรรทัด ────
-from live_plot import LivePlot
-xPlot = LivePlot.from_legacy(w=1200, yLimit=[-100, 100], interval=0.01)
-img = xPlot.update(int(math.sin(math.radians(x)) * 100))
-cv2.imshow("Image", img)
+plot = LivePlot.from_legacy(w=640, h=480, yLimit=[0, 100], char="Y")   # constructor แบบ v1
 ```
-
-### จากโค้ด v2
-
-v2 API (`update`, `update_all`, `clear`, `set_y_limits`) ทำงานเหมือนเดิมทุกประการ
-v3 เพิ่ม `step()`, `step_all()`, theme system, interactions เข้ามาโดยไม่กระทบ API เดิม
+`update()` และ `step()` ยังใช้ได้เหมือนเดิม สำหรับข้อมูลเร็วแนะนำให้เปลี่ยนเป็น `push()` + `show()`
+</details>
 
 ---
 
-## 12. Troubleshooting & FAQ
-
-### กราฟเบลอบนจอ HiDPI (scale 125–200%)
-
-v4.1 ตรวจ scale ของจอให้อัตโนมัติ (Linux: `Xft.dpi`, Windows: system DPI) แล้ว render ที่ความละเอียดจริง
-และสั่ง Qt ไม่ให้ขยายภาพซ้ำ (`QT_FONT_DPI=96`) ถ้ายังไม่พอดี กำหนดเองได้:
+## พัฒนาต่อ
 
 ```bash
-LIVEPLOT_SCALE=1.5 python my_app.py        # หรือ PlotConfig(scale=1.5)
+git clone https://github.com/KittipoomNaknut/Real-Time-Monitoring.git
+cd Real-Time-Monitoring
+uv sync                                           # ติดตั้ง + dev tools (pytest, ruff, pyserial, paho-mqtt)
+uv run pytest -q                                  # unit tests
+uv run ruff check . && uv run ruff format .       # lint + format
+uv run --with pillow python docs/make_images.py   # สร้างภาพใน README ใหม่
 ```
 
-### Q: หน้าต่างไม่ขึ้น / ค้าง
-
-ถ้าใช้ `update()` แบบ manual ต้องมี `cv2.waitKey()` ใน loop:
-
-```python
-img = plot.update(value)
-cv2.imshow("Plot", img)
-cv2.waitKey(1)             # ← จำเป็น! OpenCV ต้องการเพื่อ process GUI events
+```
+src/live_plot/
+├── core.py            LivePlot: API, ingest, alarm, stale, history, log, เว็บ
+├── dashboard.py       Dashboard + subplots()
+├── renderer.py        วาดทั้งหมด: background cache, decimation, header, tooltip, การ์ด
+├── series.py          ring buffer (ค่า + เวลา) แบบ vectorized
+├── config.py          PlotConfig, SeriesConfig, Threshold, Zone, AutoScaleMode
+├── colors.py          Theme + palette
+├── sources.py         UDP / Serial / MQTT + parse_line
+├── web.py             MJPEG server (stdlib)
+├── logger.py          CsvLogger (background thread + rotate)
+├── interactions.py    เมาส์, ปุ่มลัด, screenshot, video, export_csv
+├── frame_timer.py     คุม FPS ข้ามแพลตฟอร์ม
+├── platform_utils.py  Windows timer, HiDPI, Wayland
+└── demo.py            python -m live_plot.demo <name>
 ```
 
-ถ้าใช้ `step()` ไม่ต้องเรียก `waitKey` เอง — `step()` จัดการให้แล้ว
+รายละเอียดการทำงานภายในอยู่ที่ [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · ประวัติการเปลี่ยนแปลงที่ [CHANGELOG.md](CHANGELOG.md)
 
-### Q: ขยับเมาส์แล้วกราฟเร่ง (v1/v2 เท่านั้น)
-
-ปัญหานี้**แก้แล้วใน v3** — `FrameTimer` คำนวณ delay แบบ adaptive ไม่ขึ้นกับ `waitKey(1)` อีกต่อไป
-
-### Q: ข้อมูลเป็น NaN / None / inf
-
-LivePlot จัดการได้อัตโนมัติ — เส้นจะ**ขาด**ตรงจุดที่เป็น NaN แล้วต่อใหม่เมื่อได้ข้อมูลปกติ
-
-### Q: KeyError: Series 'xxx' not found
-
-ต้อง `add_series()` ก่อน `update()` เสมอ:
-
-```python
-plot.add_series("temp")         # ← ต้องเพิ่มก่อน
-plot.update("temp", 25.0)       # ✓ ใช้ได้
-```
-
-ยกเว้นแบบค่าเดียว `plot.update(25.0)` → auto-create
-
-### Q: "Could not find the Qt platform plugin 'wayland'" (Linux)
-
-เกิดบน Linux ที่ใช้ Wayland session (เช่น Ubuntu 22.04+, Fedora 38+)
-OpenCV ที่ build มาด้วย Qt backend อาจไม่มี Wayland plugin รวมมาด้วย
-
-**v3 แก้ให้อัตโนมัติแล้ว** — `__init__.py` ตรวจว่า `XDG_SESSION_TYPE=wayland` แล้วตั้ง `QT_QPA_PLATFORM=xcb` **ก่อน** import `cv2` ทำให้ OpenCV ใช้ X11 ผ่าน XWayland แทน
-
-ถ้ายังเจอ warning ให้ตั้ง environment variable เองก่อนรัน:
-
-```bash
-export QT_QPA_PLATFORM=xcb
-python -m live_plot.demo
-```
-
-### Q: "NULL window handler" crash ตอนเริ่ม (Linux Qt)
-
-เกิดเมื่อ `cv2.setMouseCallback()` ถูกเรียกก่อน window handle พร้อม
-พบบ่อยบน Qt backend + Wayland เพราะ `cv2.namedWindow()` return ก่อนที่ Qt จะ init window จริง
-
-**v3 แก้ให้แล้ว 3 ชั้น:**
-1. `__init__.py` → force `QT_QPA_PLATFORM=xcb` ก่อน import cv2
-2. `core.py` → เพิ่ม `cv2.waitKey(1)` หลัง `namedWindow()` ให้ Qt process event loop 1 รอบ
-3. `interactions.py` → `MouseTracker.attach()` ครอบ `try/except` + retry ทุก frame จนสำเร็จ
-
-### Q: วิดีโอบันทึกไม่ได้ (Linux)
-
-ติดตั้ง ffmpeg:
-
-```bash
-sudo apt install ffmpeg
-```
-
-### Q: บันทึก screenshot ไปไหน?
-
-Default อยู่ที่ working directory ปัจจุบัน เปลี่ยนได้:
-
-```python
-PlotConfig(screenshot_dir="/home/user/captures")
-```
-
-### Q: ต้องการ cv2.imshow อยู่ใน main thread
-
-OpenCV GUI **ต้อง**อยู่ใน main thread เสมอ (ทั้ง Windows และ Linux) `update()` เรียกจาก thread ไหนก็ได้ แต่ `step()` / `cv2.imshow()` ต้อง main thread:
-
-```python
-# ✓ ถูก
-threading.Thread(target=lambda: plot.update("data", value)).start()   # data push จาก thread อื่น
-plot.step_all({})                                                      # display ใน main thread
-
-# ✗ ผิด
-threading.Thread(target=lambda: plot.step("data", value)).start()     # imshow ใน non-main thread
-```
+**ขั้นตอนทำงาน:** หนึ่งฟีเจอร์ต่อหนึ่ง branch (`feat/…`, `fix/…`, `docs/…`) → PR → CI ผ่าน (ruff + pytest บน Ubuntu/Windows × Python 3.10/3.13) → rebase merge · commit message แบบ [Conventional Commits](https://www.conventionalcommits.org/)
 
 ---
 
-# ส่วนที่ 2 — อธิบายโค้ดแต่ละ Module
+<div align="center">
 
----
+[MIT License](LICENSE)
 
-## 13. ภาพรวมสถาปัตยกรรม
-
-### Dependency Graph
-
-```
-__init__.py (early Wayland fix — BEFORE cv2 import)
-  │
-  ▼
-core.py (LivePlot)
-  ├── config.py        (PlotConfig, SeriesConfig, AutoScaleMode)
-  ├── colors.py        (Theme, get_theme, register_theme)
-  ├── series.py        (Series — circular buffer)
-  ├── renderer.py      (Renderer — drawing pipeline)
-  │     ├── config.py
-  │     ├── colors.py
-  │     └── series.py
-  ├── frame_timer.py   (FrameTimer — frame pacing)
-  │     └── platform_utils.py
-  ├── interactions.py   (MouseTracker, VideoRecorder, KeyAction)
-  │     └── platform_utils.py
-  └── platform_utils.py (PlatformInfo, timer boost, HiDPI, key normalize, Wayland fix)
-```
-
-### Data Flow Diagram
-
-```
-user code
-    │
-    ▼
-  step("sensor", 42.0) ─── หรือ ─── update("sensor", 42.0)
-    │                                       │
-    ├── acquire Lock ──────────────────────┐│
-    │                                      ││
-    ▼                                      ▼│
-  Series.push(42.0)                        ││
-  ├── sanitize (None/NaN/inf → NaN)        ││
-  ├── buffer[head] = 42.0                  ││
-  └── head = (head+1) % size              ││
-    │                                      ││
-    ▼                                      ▼│
-  Renderer.render()                        ││
-  ├── auto_scale? → compute min/max        ││
-  ├── smooth? → lerp y-axis               ││
-  ├── bg_dirty? → rebuild_background()     ││
-  ├── np.copyto(canvas, bg_cache)          ││
-  ├── draw_series() × N                   ││
-  ├── draw_legend()                        ││
-  ├── draw_current_values()                ││
-  ├── draw_tooltip()                       ││
-  └── draw_status_bar()                    ││
-    │                                      ││
-    ├── release Lock ──────────────────────┘│
-    │                                       │
-    ▼                                       ▼
-  return np.ndarray ◄──────────────────────┘
-    │
-    │ (step only ↓)
-    ▼
-  _ensure_window()                    ← ทำครั้งเดียว
-  ├── cv2.namedWindow()
-  ├── cv2.waitKey(1)                  ← ให้ Qt init window handle
-  └── mouse.attach() → retry if fail  ← Wayland safety
-    │
-    ▼
-  cv2.imshow(window_name, canvas)
-    │
-    ▼
-  FrameTimer.tick()
-  ├── compute remaining time
-  ├── cv2.waitKey(adaptive_delay)
-  ├── update overshoot EMA
-  ├── update FPS
-  └── return normalized key code
-    │
-    ▼
-  process_key(key) → KeyAction
-  ├── quit? → close() → return True
-  ├── pause? → toggle _paused
-  ├── screenshot? → save_screenshot()
-  ├── recording? → VideoRecorder.start/stop()
-  ├── theme? → cycle to next theme
-  └── fps_delta? → adjust target_fps
-    │
-    ▼
-  return False (continue) หรือ True (quit)
-```
-
----
-
-## 14. platform_utils.py
-
-**หน้าที่:** แก้ปัญหาความแตกต่างระหว่าง Windows กับ Linux ทั้ง 4 เรื่อง
-
-### 14.1 PlatformInfo — ตรวจ OS
-
-```python
-class PlatformInfo:
-    OS = platform.system()         # 'Windows' | 'Linux' | 'Darwin'
-    IS_WINDOWS = (OS == 'Windows')
-    IS_LINUX = (OS == 'Linux')
-    ARCH = platform.machine()      # 'x86_64', 'AMD64', 'aarch64'
-```
-
-คำนวณครั้งเดียวตอน import module (class-level attributes) ไม่เสียเวลาตรวจซ้ำทุก frame
-
-### 14.2 _TimerResolution — แก้ปัญหา Windows 15.6ms Timer
-
-**ปัญหา:** Windows default timer interrupt = 64 Hz (15.625ms) ทำให้ `cv2.waitKey(1)` จริงๆ รอ ~15ms
-
-**วิธีแก้:** เรียก Windows kernel API ผ่าน `ntdll.dll` เพื่อขอ timer resolution 1ms:
-
-```python
-ntdll.NtSetTimerResolution(
-    ctypes.c_ulong(10000),    # 10000 × 100ns = 1ms
-    ctypes.c_long(1),         # True = set
-    ctypes.byref(current)     # output: ค่า resolution จริงที่ได้
-)
-```
-
-**ทำไมใช้ `NtSetTimerResolution` แทน `timeBeginPeriod`:**
-- สามารถขอ resolution ต่ำกว่า 1ms ได้ (เช่น 0.5ms = 5000)
-- ได้รับ feedback ว่า resolution จริงที่ OS ให้คือเท่าไร
-- เป็น underlying API ที่ `timeBeginPeriod(1)` เรียกอยู่แล้ว
-
-**ผลกระทบต่อ battery:** ~1-3% บน laptop, มี `restore()` เพื่อคืนค่าเดิมเมื่อจบโปรแกรม
-
-**บน Linux:** function นี้ return `False` ทันที (ไม่ต้องทำอะไร เพราะ kernel HZ=1000 อยู่แล้ว)
-
-### 14.3 enable_hidpi_awareness — แก้ภาพเบลอบน Windows
-
-**ปัญหา:** Windows 10/11 อาจ auto-scale หน้าต่าง OpenCV ทำให้ text จาก `cv2.putText` เบลอ
-
-**วิธีแก้:** ประกาศ DPI awareness ก่อนสร้าง window:
-
-```python
-ctypes.windll.shcore.SetProcessDpiAwareness(2)   # Per-Monitor V2
-```
-
-**ต้องเรียกก่อน** `cv2.imshow()` ครั้งแรก — ซึ่ง `LivePlot.__init__` จัดการให้แล้วผ่าน `apply_platform_fixes()`
-
-### 14.4 normalize_key — แก้ Key Code ต่างกันระหว่าง OS
-
-**ปัญหา:**
-- Windows: `waitKey` return `113` สำหรับ 'q' (clean 8-bit)
-- Linux (GTK): `waitKey` อาจ return `0x100071` สำหรับ 'q' (NumLock flag bit 20 ติดมา)
-
-**วิธีแก้:**
-
-```python
-def normalize_key(raw_key: int) -> int:
-    if raw_key < 0:
-        return -1
-    return raw_key & 0xFF    # mask เอาแค่ 8 bit ล่าง
-```
-
-`0x100071 & 0xFF = 0x71 = 113 = ord('q')` → ทำงานเหมือนกันทั้งสอง OS
-
-### 14.5 Qt/Wayland Fix — แก้ปัญหา Linux Wayland Session
-
-**ปัญหา:** OpenCV ที่ build ด้วย Qt backend อาจไม่มี Wayland plugin → เกิด warning:
-```
-qt.qpa.plugin: Could not find the Qt platform plugin "wayland"
-```
-แย่กว่านั้น — บาง setup Qt จะ init window ช้าเพราะ Wayland fallback ทำให้ `namedWindow()` return ก่อน window handle พร้อม → `setMouseCallback()` crash: `NULL window handler`
-
-**วิธีแก้ (2 ชั้น):**
-
-**ชั้นที่ 1 — Early environment fix ใน `__init__.py`:**
-
-```python
-# __init__.py (บรรทัดบนสุด ก่อน import cv2)
-import os, platform
-if (platform.system() == 'Linux'
-        and os.environ.get('XDG_SESSION_TYPE', '').lower() == 'wayland'
-        and 'QT_QPA_PLATFORM' not in os.environ):
-    os.environ['QT_QPA_PLATFORM'] = 'xcb'
-```
-
-ต้องตั้ง **ก่อน** `import cv2` เพราะ cv2 อ่าน `QT_QPA_PLATFORM` ตอน import แล้ว init Qt backend ทันที ถ้าตั้งทีหลังจะไม่มีผล
-
-`xcb` = X11 protocol ซึ่งทำงานผ่าน XWayland (compatibility layer ที่มีเกือบทุก Wayland compositor)
-
-**ชั้นที่ 2 — Runtime check ใน `apply_platform_fixes()`:**
-
-```python
-if PlatformInfo.IS_LINUX:
-    session = os.environ.get('XDG_SESSION_TYPE', '').lower()
-    if session == 'wayland' and 'QT_QPA_PLATFORM' not in os.environ:
-        os.environ['QT_QPA_PLATFORM'] = 'xcb'
-```
-
-เป็น safety net สำหรับกรณีที่ user import module ย่อยตรงโดยไม่ผ่าน `__init__.py`
-
-### 14.6 apply_platform_fixes — เรียกครั้งเดียว
-
-`LivePlot.__init__` เรียก `apply_platform_fixes()` ซึ่งรันทุก fix ข้างต้นพร้อมกัน แล้วคืน dict บอกผลลัพธ์:
-
-```python
-# Windows:
-{'os': 'Windows', 'timer_boosted': True, 'hidpi_set': True, 'qt_backend_fixed': False}
-
-# Linux Wayland:
-{'os': 'Linux', 'timer_boosted': False, 'hidpi_set': False, 'qt_backend_fixed': True}
-```
-
----
-
-## 15. frame_timer.py
-
-**หน้าที่:** ควบคุม frame rate ให้คงที่ข้าม OS — แก้ปัญหา "ขยับเมาส์แล้วกราฟเร่ง"
-
-### 15.1 สาเหตุของปัญหา (ทบทวน)
-
-```
-ไม่ขยับเมาส์: render(1ms) → waitKey(1) รอ 15ms ← OS timer tick → ~60 FPS
-ขยับเมาส์:    render(1ms) → waitKey(1) มี mouse event → return ทันที → ~500 FPS
-```
-
-### 15.2 TimingStrategy — 3 โหมด
-
-```python
-class TimingStrategy(Enum):
-    ADAPTIVE  = auto()    # คำนวณ delay อัตโนมัติ (default, แนะนำ)
-    HYBRID    = auto()    # sleep + busy-wait (แม่นยำที่สุด)
-    UNLIMITED = auto()    # ไม่จำกัด FPS (benchmark)
-```
-
-### 15.3 ADAPTIVE — วิธีทำงาน
-
-```python
-def _tick_adaptive(self, remaining: float) -> int:
-    # 1. คำนวณ delay ที่ต้อง wait
-    adjusted_ms = max(1, int((remaining - overshoot_avg) * 1000))
-    #                                     ↑ หักค่า overshoot ออก
-
-    # 2. วัดเวลาจริงที่ waitKey ใช้
-    t_before = time.perf_counter()
-    raw_key = cv2.waitKey(adjusted_ms)
-    t_after = time.perf_counter()
-
-    # 3. อัปเดต overshoot ด้วย EMA
-    actual_wait = t_after - t_before
-    overshoot = actual_wait - (adjusted_ms / 1000.0)
-    overshoot_avg = α × overshoot + (1-α) × overshoot_avg
-```
-
-**EMA (Exponential Moving Average)** ติดตามว่า `waitKey` overshoot กี่ ms โดยเฉลี่ย แล้ว**หักออกจาก delay ครั้งถัดไป** ทำให้ frame rate คงที่แม้ OS timer ไม่แม่นยำ
-
-ตัวอย่าง: target 60 FPS (16.67ms/frame), render ใช้ 2ms, overshoot_avg = 1.5ms
-
-```
-remaining = 16.67 - 2.0 = 14.67ms
-adjusted  = 14.67 - 1.5 = 13.17ms → waitKey(13)
-จริงรอ ≈ 14.5ms → total ≈ 16.5ms → ~60.6 FPS ✓
-```
-
-### 15.4 HYBRID — ความแม่นยำสูงสุด
-
-```python
-def _tick_hybrid(self, remaining: float) -> int:
-    target_time = last_tick + frame_duration
-
-    if remaining > 3ms:
-        cv2.waitKey(remaining - 2ms)     # sleep หยาบๆ
-    else:
-        cv2.waitKey(1)                    # process GUI events
-
-    while perf_counter() < target_time:  # busy-wait ช่วงสุดท้าย
-        pass
-```
-
-ให้ความแม่นยำ ±0.1ms แต่**ใช้ CPU ~1-2% บน 1 core** จาก spin loop
-
-**2ms safety margin** สำหรับ: OS scheduling jitter (~0.5ms) + waitKey overhead (~0.1ms) + context switch (~0.5ms)
-
-### 15.5 FPS Measurement
-
-```python
-self._frame_times: deque[float] = deque(maxlen=120)
-```
-
-ใช้ `deque` ขนาดจำกัด 120 ตัว (ประมาณ 2 วินาทีที่ 60 FPS) คำนวณ FPS จาก sliding window:
-
-```
-FPS = (จำนวน timestamps - 1) / (timestamp ล่าสุด - timestamp เก่าสุด)
-```
-
-ใช้ `deque` แทน `list` เพราะ `deque.append` + auto-eviction เป็น O(1) ไม่ต้อง filter เอง
-
----
-
-## 16. colors.py
-
-**หน้าที่:** จัดการ color palette ในรูปแบบ **Theme** dataclass
-
-### 16.1 Theme Structure
-
-```python
-@dataclass
-class Theme:
-    name: str
-    bg: tuple[int, int, int]             # พื้นหลัง
-    grid_major: tuple[int, int, int]     # เส้น grid หลัก
-    grid_minor: tuple[int, int, int]     # เส้น grid รอง
-    grid_center: tuple[int, int, int]    # เส้น y=0
-    border: tuple[int, int, int]         # กรอบ plot area
-    axis_label: tuple[int, int, int]     # ตัวเลข Y-axis
-    title: tuple[int, int, int]          # ข้อความ title
-    value_text: tuple[int, int, int]     # ค่าปัจจุบัน
-    fps_text: tuple[int, int, int]       # FPS counter
-    legend_bg: tuple[int, int, int]      # พื้น legend box
-    legend_alpha: float = 0.7            # ความโปร่งใส legend
-    series_colors: tuple = ()            # palette 8 สีสำหรับเส้นข้อมูล
-```
-
-ทุกสีเป็น **BGR tuple** (OpenCV convention) ไม่ใช่ RGB
-
-### 16.2 Built-in Themes
-
-| Theme | bg | เหมาะกับ |
-|---|---|---|
-| `DARK_THEME` | near-black (18,18,24) | monitoring ยาวๆ ตาไม่ล้า |
-| `LIGHT_THEME` | near-white (245,245,248) | screenshot, presentation, printing |
-| `MIDNIGHT_THEME` | deep blue-black (12,8,4) | aesthetic, warm tone |
-
-### 16.3 Registry Pattern
-
-`THEMES` dict เก็บ theme ทั้งหมด, `register_theme()` เพิ่ม theme ใหม่, `get_theme()` ดึงมาใช้ ทำให้ `core.py` สลับ theme ด้วยชื่อ string ได้โดยไม่ต้องส่ง object ตรงๆ
-
----
-
-## 17. config.py
-
-**หน้าที่:** กำหนดโครงสร้างข้อมูลสำหรับ configuration ทั้งหมด
-
-### 17.1 AutoScaleMode (Enum)
-
-```python
-FIXED       # y_min/y_max ตามที่ตั้ง
-AUTO        # ปรับทุก frame ให้พอดีกับ data
-AUTO_EXPAND # ขยายได้อย่างเดียว ไม่หด
-```
-
-### 17.2 SeriesConfig (Dataclass)
-
-Configuration ต่อ 1 เส้นข้อมูล ใช้ `@dataclass` เพื่อ auto-generate `__init__`, `__repr__`, `__eq__`
-
-### 17.3 PlotConfig (Dataclass + Properties)
-
-Configuration หลักของ plot มี **computed properties** 4 ตัวที่คำนวณ plot area จาก margins:
-
-```python
-@property
-def plot_w(self) -> int:
-    return self.width - self.margin_left - self.margin_right
-```
-
-**ฟีเจอร์ใหม่ใน v3:**
-- `smooth_auto_scale` + `auto_scale_speed` → lerp animation สำหรับ Y-axis
-- `theme` → ชื่อ theme string
-- `enable_mouse_tooltip`, `enable_keyboard` → toggle interactions
-- `screenshot_dir` → ที่บันทึกไฟล์
-- `target_fps` → FrameTimer target
-- `show_shortcuts_hint` → แสดง shortcut ด้านล่าง
-
----
-
-## 18. series.py
-
-**หน้าที่:** เก็บข้อมูล time series ใน circular buffer ที่ push เป็น O(1)
-
-### 18.1 Circular Buffer Mechanism
-
-```
-capacity=8, head=5:
-
-  index:  0   1   2   3   4   5   6   7
-  data: [ 50  60  70  10  20  30  40  __ ]
-                              ↑ head (จะเขียนที่นี่ต่อไป)
-
-  logical order: 30 40 50 60 70 10 20
-                 ↑ oldest         ↑ newest (head-1)
-```
-
-**push(value):**
-1. `buffer[head] = value` → O(1)
-2. `head = (head+1) % size` → wrap around
-3. ข้อมูลเก่าถูกเขียนทับอัตโนมัติ
-
-**get_data():**
-- Buffer ยังไม่เต็ม → `buffer[:count].copy()` (ข้อมูลเรียงอยู่แล้ว)
-- Buffer เต็มแล้ว → `np.roll(buffer, -head)` unwrap ให้เรียงเก่า→ใหม่
-
-### 18.2 Input Sanitization
-
-```python
-def push(self, value):
-    if value is None:             clean = NaN
-    elif isinstance(float) and isnan/isinf:  clean = NaN
-    else:
-        clean = float(value)      # try convert int, np.int64, etc.
-        if isnan/isinf(clean):    clean = NaN   # catch numpy inf
-```
-
-ครอบคลุมทุก edge case: `None`, `float('nan')`, `float('inf')`, `np.nan`, `np.inf`, string (→ NaN)
-
-### 18.3 `__slots__` Optimization
-
-```python
-__slots__ = ('config', '_buffer', '_size', '_head', '_count',
-             '_running_sum', '_running_sq_sum')
-```
-
-- Python ปกติเก็บ attributes ใน `__dict__` (hash table, ~200 bytes per instance)
-- `__slots__` บอก Python จอง fixed-size struct (~64 bytes)
-- **ผลลัพธ์:** RAM ลด ~40%, attribute access เร็วขึ้น ~15%
-
-### 18.4 Running Statistics
-
-```python
-self._running_sum += clean          # sum ของข้อมูลที่ valid
-self._running_sq_sum += clean²      # sum of squares
-```
-
-เมื่อ buffer เต็มและเขียนทับ → ลบค่าเก่าออกจาก running sum ก่อน เพื่อให้คำนวณ mean/std เป็น O(1) ได้ในอนาคต
-
-### 18.5 get_min_max()
-
-```python
-def get_min_max(self) -> tuple[float, float]:
-    data = self._buffer[:count] if count < size else self._buffer
-    valid = data[~np.isnan(data)]
-    return (valid.min(), valid.max())
-```
-
-ใช้โดย `Renderer._compute_auto_scale()` เพื่อหา y-limits จากข้อมูลใน buffer — ไม่เรียก `get_data()` ที่ต้อง copy + roll เพราะ min/max ไม่ต้องการลำดับ
-
----
-
-## 19. renderer.py
-
-**หน้าที่:** วาดทุกอย่างบน canvas — เป็น module ที่ใหญ่ที่สุดและทำงานหนักที่สุด
-
-### 19.1 Double Buffering (Background Cache)
-
-```
-_bg_cache (วาดครั้งเดียว)        _canvas (วาดทุก frame)
-┌──────────────────────┐         ┌──────────────────────┐
-│ background color     │         │ background color     │
-│ grid lines           │ ──copy──│ grid lines           │
-│ Y-axis labels        │         │ Y-axis labels        │
-│ border               │         │ + series lines       │
-│ title                │         │ + legend             │
-│ zero line            │         │ + tooltip            │
-└──────────────────────┘         │ + status bar         │
-                                 └──────────────────────┘
-```
-
-- `np.copyto(canvas, bg_cache)` ≈ **0.1-0.3ms** (SIMD-accelerated memcpy)
-- `_rebuild_background()` ≈ **1-3ms** (วาด grid + labels) — เรียกเฉพาะเมื่อ `_bg_dirty = True`
-- `_bg_dirty` ถูก set เมื่อ: y-limits เปลี่ยน, theme เปลี่ยน, series เพิ่ม/ลบ
-
-### 19.2 Render Pipeline (9 ขั้นตอน)
-
-เรียงตามลำดับใน `render()`:
-
-| Step | Method | เมื่อไร | ทำอะไร |
-|---|---|---|---|
-| 1 | `_compute_auto_scale` | AUTO/AUTO_EXPAND | scan min/max จากทุก series |
-| 2 | `_lerp_y_axis` | smooth_auto_scale=True | lerp display limits เข้าหา target |
-| 3 | `_rebuild_background` | bg_dirty=True | วาด grid, labels, border, title |
-| 4 | `np.copyto` | ทุก frame | copy bg_cache → canvas |
-| 5 | `_draw_series` | ทุก frame × N series | วาดเส้นข้อมูล + glow dot |
-| 6 | `_draw_legend` | >1 series | กล่อง legend semi-transparent |
-| 7 | `_draw_current_values` | show_value=True | ค่าปัจจุบันด้านบนขวา |
-| 8 | `_draw_tooltip` | mouse อยู่ใน plot area | crosshair + ค่าที่เมาส์ชี้ |
-| 9 | `_draw_status_bar` | ทุก frame | FPS, shortcuts hint, status messages |
-
-### 19.3 _draw_series — Vectorized Coordinate Mapping
-
-```python
-# 1. กระจาย N จุดเต็มความกว้าง plot
-x_coords = np.linspace(px, px + pw, n)          # vectorized
-
-# 2. Normalize ค่า y ไปช่วง [0, 1]
-y_norm = np.clip((data - y_min) / y_range, 0, 1) # vectorized
-
-# 3. แปลงเป็น pixel coordinates
-y_coords = py + (1.0 - y_norm) * ph              # vectorized (invert_y)
-```
-
-ทั้ง 3 ขั้นตอนเป็น **NumPy vectorized operations** — ไม่มี Python loop, คำนวณใน C level ทีเดียวทุกจุด
-
-### 19.4 NaN Gap Segmentation
-
-เมื่อข้อมูลมี NaN (จาก sanitize) ต้องแบ่ง polyline เป็น segment:
-
-```
-data:     [10, 20, NaN, NaN, 50, 60]
-segments: [[10,20], [50,60]]    ← เส้นขาดตรง NaN
-```
-
-แต่ละ segment วาดด้วย `cv2.polylines()` ครั้งเดียว (ไม่ใช่ loop `cv2.line()`) เพราะ cross Python→C boundary ครั้งเดียวเร็วกว่า N ครั้ง
-
-### 19.5 Glow Dot — เอฟเฟกต์จุดเรืองแสง
-
-วาด 3 วงซ้อน:
-
-```
-1. glow   (radius + 6, สี ÷ 3)  — วงใหญ่ สีจาง = halo
-2. dot    (radius,     สีเต็ม)  — วงหลัก
-3. center (2px,        ขาว)     — จุดกลาง = ไฮไลท์
-```
-
-### 19.6 Semi-Transparent Legend (v3 improvement)
-
-v2 ใช้ `canvas.copy()` ทั้งภาพ + `addWeighted` → copy 2 MB ต่อ frame
-
-v3 ใช้ **ROI slicing** — copy แค่พื้นที่ legend box:
-
-```python
-overlay = canvas[y:y+h, x:x+w].copy()        # copy แค่กล่อง (~200 bytes)
-bg_rect = np.full_like(overlay, legend_bg)
-blended = cv2.addWeighted(bg_rect, 0.7, overlay, 0.3, 0)
-canvas[y:y+h, x:x+w] = blended               # paste กลับ
-```
-
-เร็วกว่า v2 ประมาณ **10-50x** สำหรับ legend (copy ~200 bytes แทน ~2 MB)
-
-### 19.7 Smooth Y-axis (Lerp)
-
-```python
-def _lerp_y_axis(self):
-    a = auto_scale_speed    # 0.15 default
-    display_y_min += (target_y_min - display_y_min) × a
-    display_y_max += (target_y_max - display_y_max) × a
-```
-
-**Linear Interpolation** — แต่ละ frame เลื่อน display limits เข้าหา target 15% ของระยะที่เหลือ ผลลัพธ์คือ **exponential ease-out** ที่ดูนุ่มนวล
-
-Threshold สำหรับ rebuild background:
-
-```python
-threshold = (display_y_max - display_y_min) / plot_h × 0.1
-```
-
-ถ้าการเปลี่ยนแปลง < 0.1 pixel → ไม่ rebuild (ประหยัด CPU)
-
-### 19.8 Mouse Tooltip
-
-```python
-def _draw_tooltip(self, ..., mouse_pos, px, py, pw, ph):
-    mx, my = mouse_pos
-
-    # ตรวจว่าเมาส์อยู่ใน plot area
-    if not (px <= mx <= px+pw and py <= my <= py+ph):
-        return
-
-    # วาดเส้น crosshair แนวตั้ง
-    cv2.line(canvas, (mx, py), (mx, py+ph), ...)
-
-    # สำหรับแต่ละ series: map mouse X → data index → อ่านค่า
-    frac = (mx - px) / pw           # 0.0 ← ซ้ายสุด, 1.0 → ขวาสุด
-    idx = int(frac × (n - 1))       # แปลงเป็น index ใน buffer
-    val = data[idx]                  # อ่านค่าที่ตำแหน่งนั้น
-
-    # วาดจุด + text ที่ตำแหน่ง
-    cv2.circle(canvas, (mx, y_pixel), 4, series_color, ...)
-    cv2.putText(canvas, f"Label: {val}", (mx+10, ty), ...)
-```
-
----
-
-## 20. interactions.py
-
-**หน้าที่:** จัดการ input ทั้งหมด — mouse, keyboard, screenshot, video
-
-### 20.1 MouseTracker
-
-```python
-class MouseTracker:
-    def attach(self, window_name) -> bool:
-        self._attached_window = window_name
-        try:
-            cv2.setMouseCallback(window_name, self._callback)
-            return True
-        except cv2.error:
-            # Window not ready (Qt/Wayland race condition)
-            return False     # caller จะ retry frame ถัดไป
-
-    def _callback(self, event, x, y, flags, param):
-        if event == cv2.EVENT_MOUSEMOVE:
-            self._pos = (x, y)
-            self._inside = True
-        elif event == cv2.EVENT_MOUSELEAVE:
-            self._inside = False
-
-    @property
-    def position(self) -> Optional[tuple[int, int]]:
-        return self._pos if self._inside else None
-```
-
-ใช้ OpenCV mouse callback ซึ่งทำงานบน **HighGUI thread เดียวกับ `cv2.imshow()`** จึงไม่มี cross-thread issue ถ้าอ่าน `position` จาก thread เดียวกัน
-
-**ทำไมต้อง `try/except`?** — บน Linux Qt backend (โดยเฉพาะ Wayland session) `cv2.namedWindow()` อาจ return ก่อนที่ window handle จะพร้อมจริง ถ้าเรียก `setMouseCallback()` ตอนนั้นจะได้ `cv2.error: NULL window handler` แทนที่จะ crash ทั้งโปรแกรม เราดัก error แล้ว return `False` ให้ `core.py` retry ใน frame ถัดไป
-
-### 20.2 VideoRecorder
-
-```python
-class VideoRecorder:
-    def start(self) -> str:
-        # ลอง codec ตามลำดับ: mp4v → avc1 → XVID
-        for codec in ['mp4v', 'avc1', 'XVID']:
-            fourcc = cv2.VideoWriter_fourcc(*codec)
-            writer = cv2.VideoWriter(filepath, fourcc, fps, (w, h))
-            if writer.isOpened():
-                return filepath
-```
-
-**Cross-platform codec selection:**
-- `mp4v` (MPEG-4 Part 2) — ใช้ได้ทั้ง Windows/Linux ไม่ต้องติดตั้งอะไรเพิ่ม
-- `avc1` (H.264) — คุณภาพดีกว่า แต่อาจไม่มีบน Linux ถ้าไม่ติด ffmpeg
-- `XVID` — fallback เก่าแก่ ใช้ได้เกือบทุกที่
-
-### 20.3 KeyAction — Keyboard Dispatch
-
-```python
-@dataclass
-class KeyAction:
-    quit: bool = False
-    toggle_pause: bool = False
-    screenshot: bool = False
-    reset: bool = False
-    toggle_recording: bool = False
-    cycle_theme: bool = False
-    fps_delta: int = 0
-    status_message: str = ""
-
-def process_key(key: int) -> KeyAction:
-    if key == ord('q') or key == 27:    return KeyAction(quit=True)
-    elif key == ord('p') or key == 32:  return KeyAction(toggle_pause=True)
-    ...
-```
-
-**ออกแบบเป็น dataclass แทน if-else chain ใน core.py** เพราะ:
-- testable — ทดสอบ `process_key(ord('q')).quit == True` ได้โดยไม่ต้องสร้าง LivePlot
-- extensible — เพิ่ม action ใหม่ได้โดยเพิ่ม field ใน KeyAction
-- separation of concerns — core.py ไม่ต้องรู้ว่าปุ่มไหน map กับ action ไหน
-
----
-
-## 21. core.py
-
-**หน้าที่:** ประสานทุก module เข้าด้วยกัน เป็น public interface หลัก
-
-### 21.1 Constructor — สิ่งที่เกิดขึ้นตอนสร้าง LivePlot
-
-```python
-def __init__(self, config, *, window_name):
-    # 1. เก็บ config
-    self._config = config or PlotConfig()
-
-    # 2. แก้ปัญหา OS (timer boost + HiDPI + Wayland) ← ทำครั้งเดียว
-    self._platform_info = apply_platform_fixes()
-
-    # 3. สร้าง sub-systems
-    self._renderer = Renderer(config)           # drawing
-    self._timer = FrameTimer(target_fps=60)     # frame pacing
-    self._mouse = MouseTracker()                 # mouse input
-    self._recorder = VideoRecorder(w, h)         # video recording
-
-    # 4. Internal state
-    self._paused = False
-    self._window_created = False
-    self._mouse_attached = False     # retry flag สำหรับ Qt/Wayland
-    self._lock = threading.Lock()                # thread safety
-```
-
-### 21.2 update() — Overloaded Signatures
-
-```python
-def update(self, name_or_value, value=None, color=None):
-    if value is None:
-        # → single value mode: plot.update(42.0)
-        actual_value = name_or_value
-        series_name = "_default"      # auto-create ถ้ายังไม่มี
-    else:
-        # → named mode: plot.update("temp", 42.0)
-        actual_value = value
-        series_name = name_or_value
-```
-
-ใช้ pattern **"optional second argument"** เพื่อ support 2 call signatures โดยไม่ต้อง overload (Python ไม่มี function overloading)
-
-### 21.3 step() → _display_and_handle() → _ensure_window()
-
-```python
-def step(self, name_or_value, value=None, color=None) -> bool:
-    img = self.update(name_or_value, value, color)   # 1. push data + render
-    return self._display_and_handle(img)              # 2. display + input
-
-def _display_and_handle(self, img):
-    self._ensure_window()                    # สร้าง window ครั้งแรก
-    cv2.imshow(self._window_name, img)       # แสดงภาพ
-    if self._recorder.is_recording:
-        self._recorder.write_frame(img)      # บันทึก video (ถ้ากำลังอัด)
-    key = self._timer.tick()                 # frame pacing + keyboard
-    if key < 0: return False
-    return self._handle_key(key)             # process shortcuts
-```
-
-**`_ensure_window()` — Lazy Init + Wayland Retry:**
-
-```python
-def _ensure_window(self):
-    if not self._window_created:
-        cv2.namedWindow(self._window_name, WINDOW_AUTOSIZE)
-        cv2.waitKey(1)                    # ← ให้ Qt process event loop 1 รอบ
-        self._mouse_attached = False
-        self._window_created = True
-
-    # Retry mouse attach ทุก frame จนสำเร็จ
-    if not self._mouse_attached and self._config.enable_mouse_tooltip:
-        self._mouse_attached = self._mouse.attach(self._window_name)
-```
-
-**ทำไมต้อง `waitKey(1)` ตรงนี้?**
-
-บน Linux Qt backend (โดยเฉพาะ Wayland) ลำดับเหตุการณ์คือ:
-
-```
-cv2.namedWindow()
-    → Qt สร้าง QWindow object           ← return ทันที
-    → Qt ยังไม่สร้าง native window handle  ← ต้องรอ event loop
-
-cv2.setMouseCallback()
-    → ถ้า handle = NULL → crash!          ← เกิดตรงนี้
-
-cv2.waitKey(1)
-    → บังคับ Qt process pending events
-    → native window handle ถูกสร้าง         ← แก้ปัญหา
-```
-
-**ทำไมต้อง retry pattern?**
-
-แม้จะมี `waitKey(1)` แล้ว บาง environment (Docker, WSL, remote X11) อาจต้องใช้ >1 event loop iteration ดังนั้น `_mouse_attached` flag จะ retry `attach()` ทุก frame จนสำเร็จ ถ้า attach fail → tooltip แค่ไม่ทำงานชั่วคราว โปรแกรมไม่ crash
-
-### 21.4 _handle_key() — จัดการ Keyboard Shortcuts
-
-```python
-def _handle_key(self, key):
-    action = process_key(key)    # map key → KeyAction
-
-    if action.quit:          self.close(); return True
-    if action.toggle_pause:  self._paused = not self._paused
-    if action.screenshot:    save_screenshot(canvas, dir)
-    if action.toggle_recording: recorder.start() or recorder.stop()
-    if action.cycle_theme:   renderer.theme = next_theme
-    if action.fps_delta:     timer.target_fps += delta
-
-    return False
-```
-
-### 21.5 Theme Cycling
-
-```python
-self._theme_cycle = list(THEMES.keys())   # ['dark', 'light', 'midnight']
-self._theme_index = 0
-
-# เมื่อกด T:
-self._theme_index = (self._theme_index + 1) % len(self._theme_cycle)
-theme_name = self._theme_cycle[self._theme_index]
-self._renderer.theme = get_theme(theme_name)
-```
-
-ถ้า `register_theme()` เพิ่ม custom theme เข้า `THEMES` dict ก่อนสร้าง LivePlot → theme ใหม่จะอยู่ใน cycle ด้วย
-
-### 21.6 Status Messages (Temporary)
-
-```python
-def _set_status(self, text, duration=2.0):
-    self._status_text = text
-    self._status_clear_time = perf_counter() + duration
-
-# ใน _do_render():
-if status_text and perf_counter() > status_clear_time:
-    self._status_text = ""    # auto-clear เมื่อหมดเวลา
-```
-
-ข้อความ status (เช่น "Saved: screenshot.png") แสดงที่ status bar แล้วหายไปเองหลัง N วินาที
-
-### 21.7 Thread Safety
-
-ทุก public method (`update`, `update_all`, `add_series`, `remove_series`, `clear`) ใช้ `with self._lock:`
-
-**แต่** `step()` และ `step_all()` ที่เรียก `cv2.imshow()` ต้องอยู่ใน **main thread เท่านั้น** เพราะ OpenCV HighGUI จำกัดการทำงานกับ GUI ไว้ที่ main thread (ทั้ง Windows และ Linux GTK/Qt)
-
-### 21.8 close() — Cleanup
-
-```python
-def close(self):
-    if self._recorder.is_recording:
-        self._recorder.stop()          # ปิด video file
-    self._timer.stop()                 # cv2.destroyAllWindows()
-    cleanup_platform()                 # restore Windows timer resolution
-```
-
----
-
-> **LivePlot v3.0.1** — Cross-platform. Production-grade. Wayland-safe. Built for real-time.
+</div>

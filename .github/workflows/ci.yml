@@ -11,8 +11,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      - run: uv run --only-group dev ruff check src tests examples
-      - run: uv run --only-group dev ruff format --check src tests examples
+      - run: uv run --only-group dev ruff check src tests examples docs
+      - run: uv run --only-group dev ruff format --check src tests examples docs
 
   test:
     strategy:
