@@ -42,6 +42,7 @@ class Renderer:
         self._display_y_max = config.y_max
         self._target_y_min = config.y_min
         self._target_y_max = config.y_max
+        self._thresholds: list = []
 
     @property
     def canvas(self) -> np.ndarray:
@@ -54,6 +55,15 @@ class Renderer:
     @theme.setter
     def theme(self, t: Theme) -> None:
         self._theme = t
+        self._bg_dirty = True
+
+    @property
+    def thresholds(self) -> list:
+        return self._thresholds
+
+    @thresholds.setter
+    def thresholds(self, items: list) -> None:
+        self._thresholds = items
         self._bg_dirty = True
 
     def mark_dirty(self) -> None:
@@ -80,6 +90,7 @@ class Renderer:
         paused: bool = False,
         mouse_pos: tuple[int, int] | None = None,
         status_text: str = "",
+        alarm_color: tuple[int, int, int] | None = None,
     ) -> np.ndarray:
         """Full render pipeline. Returns canvas (H×W×3 uint8 BGR)."""
 
@@ -121,6 +132,10 @@ class Renderer:
         # 8. Mouse tooltip
         if cfg.enable_mouse_tooltip and mouse_pos is not None:
             self._draw_tooltip(series_map, views, mouse_pos, px, py, pw, ph)
+
+        # 8b. Alarm: thick border in the breached threshold's color
+        if alarm_color is not None:
+            cv2.rectangle(self._canvas, (px, py), (px + pw, py + ph), alarm_color, 3, cv2.LINE_8)
 
         # 9. FPS + status bar
         self._draw_status_bar(fps, paused, status_text)
@@ -222,6 +237,26 @@ class Renderer:
             zero_frac = (y_max / y_range) if cfg.invert_y else (-y_min / y_range)
             zero_y = py + int(zero_frac * ph)
             cv2.line(bg, (px, zero_y), (px + pw, zero_y), t.grid_center, 2, self._line_type)
+
+        # Threshold lines (dashed) with labels
+        for th in self._thresholds:
+            if not (y_min <= th.value <= y_max):
+                continue
+            ty = int(self._value_to_y(np.array([th.value]), py, ph)[0])
+            for x in range(px, px + pw, 12):
+                cv2.line(bg, (x, ty), (min(x + 6, px + pw), ty), th.color, 1, self._line_type)
+            text = f"{th.label} {_format_number(th.value)}".strip()
+            tw = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.35, 1)[0][0]
+            cv2.putText(
+                bg,
+                text,
+                (px + pw - tw - 4, ty - 4),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.35,
+                th.color,
+                1,
+                self._line_type,
+            )
 
         # Border
         cv2.rectangle(bg, (px, py), (px + pw, py + ph), t.border, 1, self._line_type)

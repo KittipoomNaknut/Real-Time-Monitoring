@@ -4,6 +4,7 @@ Configuration — Dataclasses for plot and series settings.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
 
@@ -27,6 +28,22 @@ class SeriesConfig:
     dot_radius: int = 5
     show_value: bool = True
     show_glow: bool = True
+
+
+@dataclass
+class Threshold:
+    """A horizontal limit line that can raise an alarm.
+
+    Alarm when a sample goes above ``value`` (``above=True``) or below it.
+    ``on_alarm(series_name, value, threshold)`` fires once when a series
+    enters the alarm state (edge-triggered), checked on every sample.
+    """
+
+    value: float
+    label: str = ""
+    color: tuple[int, int, int] = (60, 60, 255)  # red (BGR)
+    above: bool = True
+    on_alarm: Callable[[str, float, Threshold], None] | None = None
 
 
 @dataclass

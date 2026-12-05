@@ -18,7 +18,7 @@ import cv2
 import numpy as np
 
 from .colors import THEMES, get_theme
-from .config import PlotConfig, SeriesConfig
+from .config import PlotConfig, SeriesConfig, Threshold
 from .frame_timer import FrameTimer, TimingStrategy
 from .interactions import (
     MouseTracker,
@@ -75,6 +75,8 @@ class LivePlot:
         LivePlot._open_count += 1
         self._closed = False
         self._last_frame = 0.0  # perf_counter of the last refresh() frame
+        self._thresholds: list[Threshold] = []
+        self._alarms: set[tuple[str, int]] = set()  # (series, threshold index) in alarm
 
         # Series storage
         self._series: dict[str, Series] = {}
@@ -135,6 +137,7 @@ class LivePlot:
             if name in self._series:
                 del self._series[name]
                 self._auto_color_idx.pop(name, None)
+                self._alarms = {k for k in self._alarms if k[0] != name}
                 self._series_order.remove(name)
                 self._renderer.mark_dirty()
         return self
@@ -159,14 +162,7 @@ class LivePlot:
                 value, name = name_or_value, self._ensure_default_series()
             else:
                 name = name_or_value
-            if name not in self._series:
-                raise KeyError(f"Series '{name}' not found. Use add_series() first.")
-            if not self._paused:
-                series = self._series[name]
-                if np.ndim(value) == 0:
-                    series.push(value, t)
-                else:
-                    series.extend(value, t)
+            self._ingest(name, value, t)
         return self
 
     def push_all(self, data: dict) -> LivePlot:
@@ -230,23 +226,14 @@ class LivePlot:
                 actual_value = value
                 series_name = name_or_value
 
-            if series_name not in self._series:
-                raise KeyError(f"Series '{series_name}' not found. Use add_series() first.")
-
-            if not self._paused:
-                self._series[series_name].push(actual_value)
-
+            self._ingest(series_name, actual_value)
             return self._do_render()
 
     def update_all(self, data: dict) -> np.ndarray:
         """Push data for multiple series and render once."""
         with self._lock:
-            if not self._paused:
-                for name, value in data.items():
-                    if name not in self._series:
-                        raise KeyError(f"Series '{name}' not found.")
-                    self._series[name].push(value)
-
+            for name, value in data.items():
+                self._ingest(name, value)
             return self._do_render()
 
     # ──────────────────────────────────────────────────────
@@ -362,9 +349,48 @@ class LivePlot:
             if name:
                 if name in self._series:
                     self._series[name].clear()
+                self._alarms = {k for k in self._alarms if k[0] != name}
             else:
                 for s in self._series.values():
                     s.clear()
+                self._alarms.clear()
+
+    def add_threshold(
+        self,
+        value: float,
+        label: str = "",
+        *,
+        color: tuple[int, int, int] | None = None,
+        above: bool = True,
+        on_alarm=None,
+    ) -> LivePlot:
+        """
+        Draw a limit line; alarm when a sample crosses it.
+
+            plot.add_threshold(80, "max temp", on_alarm=lambda s, v, th: print(s, v))
+            plot.add_threshold(10, "min", above=False)
+
+        While any series is in alarm the plot border turns the line's color.
+        """
+        th = Threshold(value, label, above=above, on_alarm=on_alarm)
+        if color is not None:
+            th.color = color
+        with self._lock:
+            self._thresholds.append(th)
+            self._renderer.thresholds = self._thresholds
+        return self
+
+    def clear_thresholds(self) -> None:
+        with self._lock:
+            self._thresholds.clear()
+            self._alarms.clear()
+            self._renderer.thresholds = self._thresholds
+
+    @property
+    def alarms(self) -> list[tuple[str, Threshold]]:
+        """Series currently in alarm, as (series name, threshold) pairs."""
+        with self._lock:
+            return [(n, self._thresholds[i]) for n, i in sorted(self._alarms)]
 
     def export_csv(self, path: str | None = None) -> str:
         """Save all buffered data as CSV (series,t,value). Returns the path.
@@ -446,6 +472,37 @@ class LivePlot:
     # ──────────────────────────────────────────────────────
     # Internal
     # ──────────────────────────────────────────────────────
+    def _ingest(self, name: str, value, t=None) -> None:
+        """Store a sample or batch and check alarms. Must be called under lock."""
+        series = self._series.get(name)
+        if series is None:
+            raise KeyError(f"Series '{name}' not found. Use add_series() first.")
+        if self._paused:
+            return
+        if np.ndim(value) == 0:
+            series.push(value, t)
+        else:
+            series.extend(value, t)
+        if self._thresholds:
+            self._check_alarms(name, value)
+
+    def _check_alarms(self, name: str, value) -> None:
+        try:
+            v = np.asarray(value, dtype=np.float64).ravel()
+        except (TypeError, ValueError):
+            return
+        if v.size == 0:
+            return
+        for i, th in enumerate(self._thresholds):
+            hit = v > th.value if th.above else v < th.value  # NaN never hits
+            key = (name, i)
+            if hit.any() and key not in self._alarms:
+                self._alarms.add(key)
+                if th.on_alarm is not None:
+                    th.on_alarm(name, float(v[hit][0]), th)
+            if not hit[-1]:
+                self._alarms.discard(key)  # latest sample is back inside the limit
+
     def _new_series(self, cfg: SeriesConfig) -> Series:
         return Series(cfg, self._config.buffer_size, track_time=bool(self._config.time_window))
 
@@ -495,4 +552,5 @@ class LivePlot:
             paused=self._paused,
             mouse_pos=self._mouse.position,
             status_text=self._status_text,
+            alarm_color=self._thresholds[min(self._alarms)[1]].color if self._alarms else None,
         )

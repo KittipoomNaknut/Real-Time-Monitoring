@@ -58,7 +58,7 @@ from .colors import (
 )
 
 # Configuration
-from .config import AutoScaleMode, PlotConfig, SeriesConfig
+from .config import AutoScaleMode, PlotConfig, SeriesConfig, Threshold
 from .core import LivePlot
 
 # Frame timing
@@ -87,6 +87,7 @@ __all__ = [
     "PlotConfig",
     "SeriesConfig",
     "AutoScaleMode",
+    "Threshold",
     # Colors
     "Theme",
     "DARK_THEME",
