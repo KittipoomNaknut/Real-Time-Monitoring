@@ -53,8 +53,12 @@ class Dashboard(LivePlot):
             window_name=window_name,
         )
         self._cells: dict[tuple[int, int], LivePlot] = {}
-        self._frame = np.zeros((self._config.height, self._config.width, 3), np.uint8)
+        # physical cell size at the display scale; the frame is built from cells
+        sc = self._renderer.scale
+        self._cw, self._ch = round(self._cell_w * sc), round(self._cell_h * sc)
+        self._frame = np.zeros((rows * self._ch, cols * self._cw, 3), np.uint8)
         self._frame[:] = self._renderer.theme.bg
+        self._recorder._width, self._recorder._height = cols * self._cw, rows * self._ch
 
     def add_plot(self, row: int, col: int, config: PlotConfig | None = None) -> LivePlot:
         """Create the plot for cell (row, col) and return it. Size comes from the grid."""
@@ -66,6 +70,7 @@ class Dashboard(LivePlot):
         cfg.width, cfg.height = self._cell_w, self._cell_h
         cfg.theme = self._renderer.theme.name
         cfg.screenshot_dir = self._config.screenshot_dir
+        cfg.scale = self._renderer.scale
         child = LivePlot(cfg, window_name=f"{self._window_name}[{row},{col}]")
         child.paused = self._paused
         with self._lock:
@@ -86,11 +91,11 @@ class Dashboard(LivePlot):
         mouse = self._mouse.position
         last = max(self._cells) if self._cells else None
         for (r, c), child in self._cells.items():
-            x0, y0 = c * self._cell_w, r * self._cell_h
+            x0, y0 = c * self._cw, r * self._ch
             local = None
             if mouse is not None:
                 mx, my = mouse[0] - x0, mouse[1] - y0
-                if 0 <= mx < self._cell_w and 0 <= my < self._cell_h:
+                if 0 <= mx < self._cw and 0 <= my < self._ch:
                     local = (mx, my)
             with child._lock:
                 img = child._do_render(
@@ -98,7 +103,7 @@ class Dashboard(LivePlot):
                     mouse_pos=local,
                     status_text=self._status_text if (r, c) == last else "",
                 )
-                self._frame[y0 : y0 + self._cell_h, x0 : x0 + self._cell_w] = img
+                self._frame[y0 : y0 + self._ch, x0 : x0 + self._cw] = img
         return self._frame
 
     @property

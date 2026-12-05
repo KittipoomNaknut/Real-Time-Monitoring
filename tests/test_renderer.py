@@ -77,28 +77,41 @@ def test_format_number():
 
 
 def test_decimate_keeps_envelope_and_spikes():
-    from live_plot.renderer import _decimate_minmax
+    from live_plot.renderer import _decimate_band
 
     data = np.zeros(10_000)
     data[1234] = 99.0  # single spike must survive
     data[5000:5100] = np.nan
-    fx, vals = _decimate_minmax(np.linspace(0, 1, 10_000), data, 100)
-    assert len(vals) == 200
-    assert np.nanmax(vals) == 99.0
-    assert 0 < fx[0] < 0.01 and 0.99 < fx[-1] < 1
-    assert np.isnan(vals).any()  # the all-NaN column stays a gap
+    x, lo, hi, mean = _decimate_band(np.linspace(0, 1, 10_000), data, 100)
+    assert len(x) == len(lo) == len(hi) == len(mean) == 100
+    assert np.nanmax(hi) == 99.0
+    assert 0 < x[0] < 0.01 and 0.99 < x[-1] < 1
+    assert np.isnan(lo).any() and np.isnan(mean).any()  # the all-NaN column stays a gap
 
 
 def test_decimate_matches_bruteforce():
-    from live_plot.renderer import _decimate_minmax
+    from live_plot.renderer import _decimate_band
 
     rng = np.random.default_rng(0)
     data = rng.normal(size=1003)
+    data[::7] = np.nan
     fx = np.sort(rng.uniform(size=1003))  # uneven spacing, like time mode
-    _, vals = _decimate_minmax(fx, data, 50)
+    _, lo, hi, mean = _decimate_band(fx, data, 50)
     bins = np.minimum((fx * 50).astype(int), 49)
-    want = [(data[bins == k].min(), data[bins == k].max()) for k in range(50) if (bins == k).any()]
-    np.testing.assert_array_equal(vals, np.array(want).ravel())
+    cols = [k for k in range(50) if (bins == k).any()]
+    np.testing.assert_allclose(lo, [np.nanmin(data[bins == k]) for k in cols])
+    np.testing.assert_allclose(hi, [np.nanmax(data[bins == k]) for k in cols])
+    np.testing.assert_allclose(mean, [np.nanmean(data[bins == k]) for k in cols])
+
+
+def test_scaled_renderer_is_physical_size():
+    cfg = PlotConfig(width=400, height=300, title="T")
+    r = Renderer(cfg, scale=1.5)
+    s = Series(SeriesConfig(color=(0, 255, 0)), 50)
+    s.extend(np.arange(50.0))
+    img = r.render({"a": s}, ["a"], mouse_pos=(300, 200))
+    assert img.shape == (450, 600, 3)
+    assert r._thin(1) == 1 and r._thin(2) == 3  # 1px lines stay 1px at 1.5x
 
 
 def test_tooltip_draws_in_both_modes():
