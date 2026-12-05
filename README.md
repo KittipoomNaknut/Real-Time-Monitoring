@@ -74,6 +74,8 @@ while True:
 - [ตัวอย่างงานจริง](#ตัวอย่างงานจริง)
 - [แก้ปัญหา & FAQ](#แก้ปัญหา--faq)
 - [พัฒนาต่อ](#พัฒนาต่อ)
+- [ผู้พัฒนาและการติดต่อ](#ผู้พัฒนาและการติดต่อ)
+- [สัญญาอนุญาต](#สัญญาอนุญาต)
 
 ---
 
@@ -1022,8 +1024,25 @@ src/live_plot/
 
 ---
 
+## ผู้พัฒนาและการติดต่อ
+
+**Kittipoom Naknut** — ผู้สร้างและผู้ดูแลโครงการ
+
+| ช่องทาง | ใช้สำหรับ |
+|---|---|
+| [GitHub Issues](https://github.com/KittipoomNaknut/Real-Time-Monitoring/issues) | แจ้งข้อผิดพลาด, เสนอฟีเจอร์, สอบถามการใช้งาน |
+| [Pull Requests](https://github.com/KittipoomNaknut/Real-Time-Monitoring/pulls) | ส่งการแก้ไขหรือฟีเจอร์ใหม่ |
+| อีเมล [kittipoomnak02@gmail.com](mailto:kittipoomnak02@gmail.com) | ติดต่อเรื่องอื่นๆ และแจ้งปัญหาด้านความปลอดภัยแบบส่วนตัว |
+| GitHub [@KittipoomNaknut](https://github.com/KittipoomNaknut) | ผลงานอื่นของผู้พัฒนา |
+
+## สัญญาอนุญาต
+
+เผยแพร่ภายใต้ [MIT License](LICENSE) · ใช้ แก้ไข และนำไปใช้เชิงพาณิชย์ได้ โดยคงข้อความลิขสิทธิ์และสัญญาอนุญาตไว้
+
+---
+
 <div align="center">
 
-[MIT License](LICENSE)
+© 2026 Kittipoom Naknut · [MIT License](LICENSE)
 
 </div>
