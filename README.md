@@ -57,6 +57,9 @@ dash.show()
 plot.add_threshold(80, "max", on_alarm=lambda series, value, th: print("ALARM", series, value))
 plot.add_threshold(10, "min", above=False)
 plot.alarms          # [(series, Threshold), ...] ที่กำลัง alarm
+
+# กัน alarm กระพริบ: ต้องเกิน 80 ค้าง 3 วินาทีถึงแจ้ง, ต้องลงต่ำกว่า 78 ถึงหาย
+plot.add_threshold(80, "max", hysteresis=2, delay=3, on_alarm=alert, on_clear=resolved)
 ```
 
 เช็คทุก sample ตอนรับข้อมูล (spike ระหว่างเฟรมก็จับได้), callback เรียกครั้งเดียวตอนเข้าสู่ alarm, ขอบกราฟเปลี่ยนเป็นสีของ threshold

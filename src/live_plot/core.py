@@ -82,6 +82,8 @@ class LivePlot:
         self._last_frame = 0.0  # perf_counter of the last refresh() frame
         self._thresholds: list[Threshold] = []
         self._alarms: set[tuple[str, int]] = set()  # (series, threshold index) in alarm
+        # per (series, threshold): (in breach, breach start time, alarm raised)
+        self._alarm_state: dict[tuple[str, int], tuple[bool, float, bool]] = {}
 
         # Series storage
         self._series: dict[str, Series] = {}
@@ -147,6 +149,7 @@ class LivePlot:
                 del self._series[name]
                 self._auto_color_idx.pop(name, None)
                 self._alarms = {k for k in self._alarms if k[0] != name}
+                self._alarm_state = {k: v for k, v in self._alarm_state.items() if k[0] != name}
                 self._series_order.remove(name)
                 self._renderer.mark_dirty()
         return self
@@ -359,10 +362,12 @@ class LivePlot:
                 if name in self._series:
                     self._series[name].clear()
                 self._alarms = {k for k in self._alarms if k[0] != name}
+                self._alarm_state = {k: v for k, v in self._alarm_state.items() if k[0] != name}
             else:
                 for s in self._series.values():
                     s.clear()
                 self._alarms.clear()
+                self._alarm_state.clear()
 
     def add_zone(
         self,
@@ -400,16 +405,28 @@ class LivePlot:
         color: tuple[int, int, int] | None = None,
         above: bool = True,
         on_alarm=None,
+        hysteresis: float = 0.0,
+        delay: float = 0.0,
+        on_clear=None,
     ) -> LivePlot:
         """
         Draw a limit line; alarm when a sample crosses it.
 
             plot.add_threshold(80, "max temp", on_alarm=lambda s, v, th: print(s, v))
             plot.add_threshold(10, "min", above=False)
+            plot.add_threshold(80, hysteresis=2, delay=3)  # clear below 78, after 3 s
 
         While any series is in alarm the plot border turns the line's color.
         """
-        th = Threshold(value, label, above=above, on_alarm=on_alarm)
+        th = Threshold(
+            value,
+            label,
+            above=above,
+            on_alarm=on_alarm,
+            hysteresis=hysteresis,
+            delay=delay,
+            on_clear=on_clear,
+        )
         if color is not None:
             th.color = color
         with self._lock:
@@ -421,6 +438,7 @@ class LivePlot:
         with self._lock:
             self._thresholds.clear()
             self._alarms.clear()
+            self._alarm_state.clear()
             self._renderer.thresholds = self._thresholds
 
     @property
@@ -521,24 +539,49 @@ class LivePlot:
         else:
             series.extend(value, t)
         if self._thresholds:
-            self._check_alarms(name, value)
+            self._check_alarms(name, value, t)
 
-    def _check_alarms(self, name: str, value) -> None:
+    def _check_alarms(self, name: str, value, t=None) -> None:
+        """Run every threshold's alarm state machine over the new samples (vectorized)."""
         try:
             v = np.asarray(value, dtype=np.float64).ravel()
         except (TypeError, ValueError):
             return
-        if v.size == 0:
+        n = v.size
+        if n == 0:
             return
+        times = np.broadcast_to(np.asarray(time.time() if t is None else t, dtype=np.float64), (n,))
+        steps = np.arange(n)
         for i, th in enumerate(self._thresholds):
-            hit = v > th.value if th.above else v < th.value  # NaN never hits
             key = (name, i)
-            if hit.any() and key not in self._alarms:
-                self._alarms.add(key)
-                if th.on_alarm is not None:
-                    th.on_alarm(name, float(v[hit][0]), th)
-            if not hit[-1]:
-                self._alarms.discard(key)  # latest sample is back inside the limit
+            breach0, start0, active0 = self._alarm_state.get(key, (False, 0.0, False))
+            # hysteresis: enter past the limit, leave only past limit -/+ h (NaN does neither)
+            if th.above:
+                enter, leave = v > th.value, v < th.value - th.hysteresis
+            else:
+                enter, leave = v < th.value, v > th.value + th.hysteresis
+            if th.hysteresis == 0:
+                leave = ~enter & ~np.isnan(v)
+            # breach state after each sample = the latest enter/leave event (else carried)
+            last = np.maximum.accumulate(np.where(enter | leave, steps, -1))
+            breach = np.where(last >= 0, enter[np.maximum(last, 0)], breach0)
+            # when did the current breach run start? (carried across batches)
+            starts = breach & ~np.concatenate(([breach0], breach[:-1]))
+            run = np.maximum.accumulate(np.where(starts, steps, -1))
+            start_t = np.where(run >= 0, times[np.maximum(run, 0)], start0)
+            active = breach & (times - start_t >= th.delay)
+            # edges -> callbacks
+            prev = np.concatenate(([active0], active[:-1]))
+            for k in np.flatnonzero(active != prev):
+                if active[k]:
+                    self._alarms.add(key)
+                    if th.on_alarm is not None:
+                        th.on_alarm(name, float(v[k]), th)
+                else:
+                    self._alarms.discard(key)
+                    if th.on_clear is not None:
+                        th.on_clear(name, float(v[k]), th)
+            self._alarm_state[key] = (bool(breach[-1]), float(start_t[-1]), bool(active[-1]))
 
     def _new_series(self, cfg: SeriesConfig) -> Series:
         return Series(cfg, self._config.buffer_size, track_time=bool(self._config.time_window))

@@ -290,3 +290,61 @@ def test_default_buffer_depends_on_mode():
     )
     for p in (a, b, c):
         p.close()
+
+
+def test_hysteresis_prevents_flapping(plot):
+    raised, cleared = [], []
+    plot.add_series("t").add_threshold(
+        80,
+        hysteresis=2,
+        on_alarm=lambda s, v, th: raised.append(v),
+        on_clear=lambda s, v, th: cleared.append(v),
+    )
+    for v in (79, 81, 79.5, 80.5, 79, 81, 78.5, 77.9, 79):  # chatters around 80
+        plot.push("t", v)
+    assert raised == [81]  # one alarm despite 3 crossings
+    assert cleared == [77.9]  # clears only below 80 - 2
+    assert plot.alarms == []
+
+
+def test_hysteresis_vectorized_matches_scalar(plot):
+    rng = np.random.default_rng(1)
+    vals = 80 + rng.normal(0, 3, 500)
+    a, b = [], []
+    plot.add_series("x").add_series("y")
+    plot.add_threshold(
+        80, hysteresis=1.5, on_alarm=lambda s, v, th: (a if s == "x" else b).append(v)
+    )
+    plot.push("x", vals)  # one batch
+    for v in vals:
+        plot.push("y", v)  # one by one
+    assert a == b and len(a) > 1
+
+
+def test_delay_ignores_short_spikes(plot):
+    raised = []
+    plot.add_series("t").add_threshold(80, delay=2.0, on_alarm=lambda s, v, th: raised.append(v))
+    plot.push("t", [70, 90, 90, 70], t=[0.0, 1.0, 2.5, 2.6])  # 1.5 s breach: too short
+    assert raised == []
+    plot.push("t", [95, 96, 97], t=[3.0, 4.0, 5.1])  # breach from 3.0, raised at 5.1
+    assert raised == [97]
+    assert len(plot.alarms) == 1
+
+
+def test_delay_carries_across_batches_below(plot):
+    raised = []
+    plot.add_series("p").add_threshold(
+        10, above=False, delay=1.0, on_alarm=lambda s, v, th: raised.append(v)
+    )
+    plot.push("p", 5, t=100.0)
+    plot.push("p", 4, t=100.6)
+    assert raised == []
+    plot.push("p", 3, t=101.0)
+    assert raised == [3]
+
+
+def test_threshold_rejects_negative():
+    from live_plot import Threshold
+
+    with pytest.raises(ValueError):
+        Threshold(1, hysteresis=-1)
