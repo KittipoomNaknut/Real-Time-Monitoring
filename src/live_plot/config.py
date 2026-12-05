@@ -69,7 +69,7 @@ class PlotConfig:
 
     # ── Data ──
     buffer_size: int = 200
-    min_update_interval: float = 0
+    min_update_interval: float = 0  # deprecated, ignored: use push() + refresh()
 
     # ── Grid ──
     grid_x_spacing: int = 50

@@ -29,9 +29,12 @@ from .interactions import (
 from .platform_utils import (
     apply_platform_fixes,
     cleanup_platform,
+    normalize_key,
 )
 from .renderer import Renderer
 from .series import Series
+
+_MISSING = object()
 
 
 class LivePlot:
@@ -70,6 +73,7 @@ class LivePlot:
         self._platform_info = apply_platform_fixes()
         LivePlot._open_count += 1
         self._closed = False
+        self._last_frame = 0.0  # perf_counter of the last refresh() frame
 
         # Series storage
         self._series: dict[str, Series] = {}
@@ -133,6 +137,72 @@ class LivePlot:
                 self._series_order.remove(name)
                 self._renderer.mark_dirty()
         return self
+
+    # ──────────────────────────────────────────────────────
+    # Streaming ingest (no render) — safe from any thread
+    # ──────────────────────────────────────────────────────
+    def push(self, name_or_value, value=_MISSING) -> LivePlot:
+        """
+        Store data without drawing. Cheap and thread-safe: call it at sensor rate.
+
+            plot.push(3.2)                    # default series
+            plot.push("temp", 3.2)            # named series
+            plot.push("temp", np_array)       # a whole batch, vectorized
+            plot.push("temp", None)           # missing sample -> gap
+
+        Draw with refresh() in your own loop, or show() as a blocking UI loop.
+        """
+        with self._lock:
+            if value is _MISSING:
+                value, name = name_or_value, self._ensure_default_series()
+            else:
+                name = name_or_value
+            if name not in self._series:
+                raise KeyError(f"Series '{name}' not found. Use add_series() first.")
+            if not self._paused:
+                series = self._series[name]
+                if np.ndim(value) == 0:
+                    series.push(value)
+                else:
+                    series.extend(value)
+        return self
+
+    def push_all(self, data: dict) -> LivePlot:
+        """push() for several series: {"temp": 3.2, "hum": [..batch..]}."""
+        with self._lock:
+            for name, value in data.items():
+                self.push(name, value)
+        return self
+
+    def refresh(self) -> bool:
+        """
+        Draw a frame if one is due at target_fps; otherwise return at once.
+        Never sleeps, so the producer loop keeps its own pace. True on quit.
+
+            while True:
+                plot.push("adc", read_adc())
+                if plot.refresh():
+                    break
+        """
+        now = time.perf_counter()
+        target = self._timer.target_fps
+        if target > 0 and now - self._last_frame < 1.0 / target:
+            return False
+        self._last_frame = now
+        with self._lock:
+            img = self._do_render()
+        return self._display_and_handle(img, paced=False)
+
+    def show(self) -> None:
+        """
+        Block and keep the window live until the user quits (like plt.show()).
+        Feed it from other threads with push().
+        """
+        while True:
+            with self._lock:
+                img = self._do_render()
+            if self._display_and_handle(img):
+                return
 
     # ──────────────────────────────────────────────────────
     # Data Update (render only, no display)
@@ -202,7 +272,7 @@ class LivePlot:
     # ──────────────────────────────────────────────────────
     # Display + Input handling
     # ──────────────────────────────────────────────────────
-    def _display_and_handle(self, img: np.ndarray) -> bool:
+    def _display_and_handle(self, img: np.ndarray, paced: bool = True) -> bool:
         """Show image, handle frame timing and keyboard. Returns True on quit."""
         self._ensure_window()
         # canvas is reused by every render; hold the lock so another thread's
@@ -213,7 +283,15 @@ class LivePlot:
                 self._recorder.write_frame(img)
 
         # Frame pacing + keyboard
-        key = self._timer.tick()
+        if paced:
+            key = self._timer.tick()
+        else:
+            key = normalize_key(cv2.waitKey(1))
+            self._timer._record_frame(time.perf_counter())
+
+        if self._window_closed_by_user():
+            self.close()
+            return True
         if key < 0:
             return False
 
@@ -366,6 +444,13 @@ class LivePlot:
             self._series_order.append(name)
             self._renderer.mark_dirty()
         return name
+
+    def _window_closed_by_user(self) -> bool:
+        """True once the window's X button was clicked."""
+        try:
+            return cv2.getWindowProperty(self._window_name, cv2.WND_PROP_VISIBLE) < 1
+        except cv2.error:
+            return True
 
     def _ensure_window(self) -> None:
         if not self._window_created:

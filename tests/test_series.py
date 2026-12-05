@@ -59,3 +59,24 @@ def test_clear(s):
     s.clear()
     assert s.count == 0
     assert len(s.get_data()) == 0
+
+
+def test_extend_wraps_like_repeated_push():
+    a, b = Series(SeriesConfig(), 5), Series(SeriesConfig(), 5)
+    for chunk in ([1, 2, 3], [4, 5, 6, 7], [8]):
+        a.extend(np.array(chunk, dtype=float))
+        for v in chunk:
+            b.push(v)
+        np.testing.assert_array_equal(a.get_data(), b.get_data())
+        assert a.latest == b.latest
+
+
+def test_extend_larger_than_buffer_keeps_newest(s):
+    s.extend(np.arange(10))
+    np.testing.assert_array_equal(s.get_data(), [6, 7, 8, 9])
+
+
+def test_extend_cleans_inf_and_junk(s):
+    s.extend([1.0, np.inf, None, "x"])
+    assert s.valid_count == 1
+    assert s.count == 4

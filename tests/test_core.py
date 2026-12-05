@@ -118,3 +118,46 @@ def test_theme_switch_recolors_auto_series_only(plot):
     plot.set_theme("light")
     assert plot._series["auto"].config.color == get_theme("light").series_colors[0]
     assert plot._series["fixed"].config.color == (1, 2, 3)
+
+
+def test_push_does_not_render(plot, monkeypatch):
+    plot.add_series("a")
+    monkeypatch.setattr(plot, "_do_render", lambda: pytest.fail("push rendered"))
+    plot.push("a", 1.0).push("a", np.arange(5)).push("a", None)
+    assert plot._series["a"].count == 7
+    assert np.isnan(plot._series["a"].latest)
+
+
+def test_push_default_series_and_push_all(plot):
+    plot.push(1.0)
+    plot.add_series("b")
+    plot.push_all({"b": [1, 2, 3]})
+    assert plot._series["_default"].latest == 1.0
+    assert plot._series["b"].count == 3
+
+
+def test_push_from_threads(plot):
+    import threading
+
+    plot.add_series("a", SeriesConfig())
+    plot._series["a"] = type(plot._series["a"])(SeriesConfig(), 100_000)
+
+    def work():
+        for _ in range(5000):
+            plot.push("a", 1.0)
+
+    ts = [threading.Thread(target=work) for _ in range(4)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    assert plot._series["a"].count == 20_000
+
+
+def test_refresh_throttles_to_target_fps(plot, monkeypatch):
+    shown = []
+    monkeypatch.setattr(plot, "_display_and_handle", lambda img, paced=True: shown.append(1))
+    plot.push(1.0)
+    for _ in range(1000):
+        plot.refresh()  # tight loop: only the first call is due
+    assert len(shown) == 1
