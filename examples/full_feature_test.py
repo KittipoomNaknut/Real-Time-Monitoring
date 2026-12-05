@@ -3,13 +3,7 @@ LivePlot v3.0 — Full Feature Test
 ===================================
 ทดสอบทุกฟีเจอร์ กราฟละ 5 วินาที แล้วสลับไปอันถัดไปอัตโนมัติ
 
-โครงสร้าง folder:
-    project/
-    ├── live_plot/          ← library (copy มาวางตรงนี้)
-    │   ├── __init__.py
-    │   ├── core.py
-    │   └── ...
-    └── test_all.py         ← ไฟล์นี้
+รัน:  uv run python examples/full_feature_test.py
 """
 
 import math

@@ -1,7 +1,6 @@
 .venv/
 venv/
-__pycache__ /
-pyproject.toml
+__pycache__/
 *.pyc
 *.pyo
 *.pyd
@@ -25,3 +24,10 @@ build/
 *.swp
 *.swo
 *.swn
+
+# LivePlot outputs
+liveplot_*.png
+liveplot_*.mp4
+liveplot_*.csv
+.pytest_cache/
+.ruff_cache/

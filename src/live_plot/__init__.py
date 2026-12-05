@@ -20,7 +20,14 @@ Keyboard Shortcuts:
     +/-    → Adjust FPS
 """
 
-__version__ = "3.0.0"
+from importlib.metadata import PackageNotFoundError as _PNF
+from importlib.metadata import version as _version
+
+try:
+    __version__ = _version("live-plot")
+except _PNF:  # running from a source checkout without install
+    __version__ = "0.0.0+unknown"
+del _version, _PNF
 
 # ── Early platform fix ──────────────────────────────────────
 # Must run BEFORE importing cv2, which initializes Qt backend.

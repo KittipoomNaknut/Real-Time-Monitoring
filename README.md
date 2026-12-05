@@ -43,43 +43,43 @@
 
 ## 1. ติดตั้งและโครงสร้างโปรเจกต์
 
-### ติดตั้ง Dependencies
+### ติดตั้ง
 
 ```bash
-pip install numpy opencv-python
+# จาก GitHub (แนะนำ)
+pip install git+https://github.com/KittipoomNaknut/Real-Time-Monitoring.git
+
+# หรือสำหรับพัฒนา
+git clone https://github.com/KittipoomNaknut/Real-Time-Monitoring.git
+cd Real-Time-Monitoring
+uv sync          # หรือ: pip install -e .
 ```
 
-### โครงสร้างไฟล์
+### โครงสร้างโปรเจกต์
 
 ```
-live_plot/
-├── __init__.py          # Public API exports + Wayland early fix
-├── __main__.py          # python -m live_plot
-├── platform_utils.py    # OS detection, timer boost, HiDPI, key normalization, Wayland fix
-├── colors.py            # Theme system (dark / light / midnight / custom)
-├── config.py            # PlotConfig, SeriesConfig, AutoScaleMode
-├── series.py            # Circular buffer data container
-├── renderer.py          # Background cache + drawing pipeline
-├── frame_timer.py       # Cross-platform frame rate controller
-├── interactions.py      # Mouse (with retry), keyboard shortcuts, screenshot, video
-├── core.py              # Main LivePlot class (window init with waitKey fix)
-└── demo.py              # 5 demo scripts
-```
-
-### วางไฟล์ในโปรเจกต์
-
-```
-your_project/
-├── live_plot/           ← วาง folder ทั้งหมดตรงนี้
-│   ├── __init__.py
-│   ├── ...
-├── main.py              ← โค้ดของคุณ
+Real-Time-Monitoring/
+├── pyproject.toml
+├── src/live_plot/
+│   ├── __init__.py          # Public API exports + Wayland early fix
+│   ├── __main__.py          # python -m live_plot
+│   ├── platform_utils.py    # OS detection, timer boost, HiDPI, key normalization
+│   ├── colors.py            # Theme system (dark / light / midnight / custom)
+│   ├── config.py            # PlotConfig, SeriesConfig, AutoScaleMode
+│   ├── series.py            # Circular buffer data container
+│   ├── renderer.py          # Background cache + drawing pipeline
+│   ├── frame_timer.py       # Cross-platform frame rate controller
+│   ├── interactions.py      # Mouse, keyboard shortcuts, screenshot, video
+│   ├── core.py              # Main LivePlot class
+│   └── demo.py              # 5 demo scripts
+└── examples/
+    └── full_feature_test.py # ทดสอบทุกฟีเจอร์แบบดูด้วยตา
 ```
 
 ### รัน Demo
 
 ```bash
-python -m live_plot.demo              # default: multi-series
+python -m live_plot                   # default: multi-series
 python -m live_plot.demo single       # sine wave เส้นเดียว
 python -m live_plot.demo multi        # 3 waveforms
 python -m live_plot.demo auto         # auto-scaling
