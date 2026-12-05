@@ -25,6 +25,7 @@ Memory:
 from __future__ import annotations
 
 import math
+import time
 
 import numpy as np
 
@@ -34,17 +35,23 @@ from .config import SeriesConfig
 class Series:
     """A single data series backed by a circular buffer."""
 
-    __slots__ = ("config", "_buffer", "_size", "_head", "_count")
+    __slots__ = ("config", "_buffer", "_times", "_size", "_head", "_count")
 
-    def __init__(self, config: SeriesConfig, buffer_size: int):
+    def __init__(self, config: SeriesConfig, buffer_size: int, track_time: bool = False):
         self.config = config
         self._size = buffer_size
         self._buffer = np.full(buffer_size, np.nan, dtype=np.float64)
+        # timestamps (seconds) parallel to _buffer; only allocated for a time X-axis
+        self._times = np.full(buffer_size, np.nan) if track_time else None
         self._head = 0
         self._count = 0
 
-    def push(self, value: float) -> None:
-        """Add a value. Handles None, NaN, inf gracefully."""
+    def push(self, value: float, t: float | None = None) -> None:
+        """Add a value. Handles None, NaN, inf gracefully.
+
+        ``t`` is the sample time in seconds (default: time.time()); only kept
+        when the series tracks time. Times must not decrease.
+        """
         if value is None:
             clean = np.nan
         elif isinstance(value, float) and (math.isnan(value) or math.isinf(value)):
@@ -59,11 +66,17 @@ class Series:
                 clean = np.nan
 
         self._buffer[self._head] = clean
+        if self._times is not None:
+            self._times[self._head] = time.time() if t is None else t
         self._head = (self._head + 1) % self._size
         self._count = min(self._count + 1, self._size)
 
-    def extend(self, values) -> None:
-        """Add many values at once (vectorized). NaN/inf/None become NaN."""
+    def extend(self, values, t=None) -> None:
+        """Add many values at once (vectorized). NaN/inf/None become NaN.
+
+        ``t``: array of sample times. If omitted, times are spread evenly
+        between the previous sample and now.
+        """
         try:
             arr = np.asarray(values, dtype=np.float64).ravel()
         except (TypeError, ValueError):  # mixed junk like [1, None, "x"]
@@ -71,26 +84,55 @@ class Series:
                 self.push(v)
             return
         arr = np.where(np.isfinite(arr), arr, np.nan)
-        k, size = len(arr), self._size
-        if k >= size:
-            self._buffer[:] = arr[-size:]
-            self._head, self._count = 0, size
+        k = len(arr)
+        if k == 0:
             return
-        end = self._head + k
+        if self._times is not None:
+            if t is None:
+                now = time.time()
+                last = self.latest_time
+                start = last if self._count and last < now else now
+                t = np.linspace(start, now, k + 1)[1:]
+            self._ring_write(self._times, np.broadcast_to(np.asarray(t, np.float64), (k,)))
+        self._ring_write(self._buffer, arr)
+        self._head = (self._head + k) % self._size
+        self._count = min(self._count + k, self._size)
+
+    def _ring_write(self, buf: np.ndarray, arr: np.ndarray) -> None:
+        """Write arr at the head with wraparound (head is not advanced)."""
+        k, size, head = len(arr), self._size, self._head
+        if k >= size:
+            # keep the newest `size` values; the oldest lands where the head ends up
+            buf[:] = np.roll(arr[-size:], (head + k) % size)
+            return
+        end = head + k
         if end <= size:
-            self._buffer[self._head : end] = arr
+            buf[head:end] = arr
         else:
-            first = size - self._head
-            self._buffer[self._head :] = arr[:first]
-            self._buffer[: k - first] = arr[first:]
-        self._head = end % size
-        self._count = min(self._count + k, size)
+            first = size - head
+            buf[head:] = arr[:first]
+            buf[: k - first] = arr[first:]
 
     def get_data(self) -> np.ndarray:
         """Return data in chronological order (oldest → newest)."""
         if self._count < self._size:
             return self._buffer[: self._count].copy()
         return np.roll(self._buffer, -self._head).copy()
+
+    def get_times(self) -> np.ndarray | None:
+        """Timestamps in chronological order, or None if time isn't tracked."""
+        if self._times is None:
+            return None
+        if self._count < self._size:
+            return self._times[: self._count].copy()
+        return np.roll(self._times, -self._head).copy()
+
+    @property
+    def latest_time(self) -> float:
+        """Timestamp of the newest sample (nan if none or untracked)."""
+        if self._times is None or self._count == 0:
+            return np.nan
+        return self._times[(self._head - 1) % self._size]
 
     @property
     def latest(self) -> float:
@@ -123,5 +165,7 @@ class Series:
     def clear(self) -> None:
         """Reset all data."""
         self._buffer[:] = np.nan
+        if self._times is not None:
+            self._times[:] = np.nan
         self._head = 0
         self._count = 0

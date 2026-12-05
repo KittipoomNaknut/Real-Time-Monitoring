@@ -82,10 +82,10 @@ def test_decimate_keeps_envelope_and_spikes():
     data = np.zeros(10_000)
     data[1234] = 99.0  # single spike must survive
     data[5000:5100] = np.nan
-    fx, vals = _decimate_minmax(data, 100)
+    fx, vals = _decimate_minmax(np.linspace(0, 1, 10_000), data, 100)
     assert len(vals) == 200
     assert np.nanmax(vals) == 99.0
-    assert fx[0] == 0.0 and fx[-1] == 1.0
+    assert 0 < fx[0] < 0.01 and 0.99 < fx[-1] < 1
     assert np.isnan(vals).any()  # the all-NaN column stays a gap
 
 
@@ -94,12 +94,57 @@ def test_decimate_matches_bruteforce():
 
     rng = np.random.default_rng(0)
     data = rng.normal(size=1003)
-    _, vals = _decimate_minmax(data, 50)
-    bins = np.arange(1003) * 50 // 1003
-    want = np.column_stack(
-        [[data[bins == k].min() for k in range(50)], [data[bins == k].max() for k in range(50)]]
-    ).ravel()
-    np.testing.assert_array_equal(vals, want)
+    fx = np.sort(rng.uniform(size=1003))  # uneven spacing, like time mode
+    _, vals = _decimate_minmax(fx, data, 50)
+    bins = np.minimum((fx * 50).astype(int), 49)
+    want = [(data[bins == k].min(), data[bins == k].max()) for k in range(50) if (bins == k).any()]
+    np.testing.assert_array_equal(vals, np.array(want).ravel())
+
+
+def test_tooltip_draws_in_both_modes():
+    for window in (None, 10.0):
+        cfg = PlotConfig(width=400, height=300, time_window=window)
+        r = Renderer(cfg)
+        s = Series(SeriesConfig(color=(0, 0, 255)), 100, track_time=True)
+        for i in range(100):
+            s.push(50, t=float(i) / 10)
+        r.render({"a": s}, ["a"], mouse_pos=(cfg.plot_x + cfg.plot_w // 2, 150))
+
+
+def test_time_window_hides_old_samples():
+    cfg = PlotConfig(width=400, height=300, time_window=5.0)
+    r = Renderer(cfg)
+    s = Series(SeriesConfig(), 1000, track_time=True)
+    for i in range(100):
+        s.push(i, t=float(i))  # t = 0..99 s
+    fx, data = r._visible({"a": s}, ["a"])["a"]
+    assert data[0] >= 94 and data[-1] == 99  # only last 5 s
+    assert fx[-1] == 1.0 and fx[0] >= 0
+
+
+def test_time_auto_scale_uses_visible_only():
+    cfg = PlotConfig(
+        width=400,
+        height=300,
+        time_window=5.0,
+        auto_scale=AutoScaleMode.AUTO,
+        smooth_auto_scale=False,
+    )
+    r = Renderer(cfg)
+    s = Series(SeriesConfig(), 1000, track_time=True)
+    s.push(1e6, t=0.0)  # old outlier, out of window
+    for i in range(1, 50):
+        s.push(1.0, t=50.0 + i * 0.1)
+    r.render({"a": s}, ["a"])
+    assert r._display_y_max < 100
+
+
+def test_nice_step_and_seconds():
+    from live_plot.renderer import _format_seconds, _nice_step
+
+    assert _nice_step(1.3) == 2 and _nice_step(4) == 5 and _nice_step(0.07) == 0.1
+    assert _format_seconds(2) == "2s" and _format_seconds(120) == "2m"
+    assert _format_seconds(0.5) == "500ms"
 
 
 def test_large_series_renders():

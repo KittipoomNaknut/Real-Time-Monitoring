@@ -69,6 +69,7 @@ class PlotConfig:
 
     # ── Data ──
     buffer_size: int = 200
+    time_window: float | None = None  # seconds; set to plot against time instead of index
     min_update_interval: float = 0  # deprecated, ignored: use push() + refresh()
 
     # ── Grid ──
