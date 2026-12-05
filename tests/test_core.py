@@ -161,3 +161,13 @@ def test_refresh_throttles_to_target_fps(plot, monkeypatch):
     for _ in range(1000):
         plot.refresh()  # tight loop: only the first call is due
     assert len(shown) == 1
+
+
+def test_time_window_tracks_time_and_accepts_t():
+    p = LivePlot(PlotConfig(width=320, height=240, time_window=10))
+    p.add_series("a")
+    p.push("a", 1.0, t=100.0).push("a", [2.0, 3.0], t=[101.0, 102.0])
+    np.testing.assert_array_equal(p._series["a"].get_times(), [100, 101, 102])
+    p.update(5.0)  # default series also gets timestamps
+    assert not np.isnan(p._series["_default"].latest_time)
+    p.close()

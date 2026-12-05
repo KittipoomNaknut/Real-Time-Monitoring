@@ -123,7 +123,7 @@ class LivePlot:
             config = SeriesConfig(label=name, color=colors[idx])
             self._auto_color_idx[name] = idx
         with self._lock:
-            self._series[name] = Series(config, self._config.buffer_size)
+            self._series[name] = self._new_series(config)
             self._series_order.append(name)
             self._renderer.mark_dirty()
         return self
@@ -141,7 +141,7 @@ class LivePlot:
     # ──────────────────────────────────────────────────────
     # Streaming ingest (no render) — safe from any thread
     # ──────────────────────────────────────────────────────
-    def push(self, name_or_value, value=_MISSING) -> LivePlot:
+    def push(self, name_or_value, value=_MISSING, *, t=None) -> LivePlot:
         """
         Store data without drawing. Cheap and thread-safe: call it at sensor rate.
 
@@ -149,6 +149,7 @@ class LivePlot:
             plot.push("temp", 3.2)            # named series
             plot.push("temp", np_array)       # a whole batch, vectorized
             plot.push("temp", None)           # missing sample -> gap
+            plot.push("temp", 3.2, t=ts)      # your own timestamp (seconds)
 
         Draw with refresh() in your own loop, or show() as a blocking UI loop.
         """
@@ -162,9 +163,9 @@ class LivePlot:
             if not self._paused:
                 series = self._series[name]
                 if np.ndim(value) == 0:
-                    series.push(value)
+                    series.push(value, t)
                 else:
-                    series.extend(value)
+                    series.extend(value, t)
         return self
 
     def push_all(self, data: dict) -> LivePlot:
@@ -432,6 +433,9 @@ class LivePlot:
     # ──────────────────────────────────────────────────────
     # Internal
     # ──────────────────────────────────────────────────────
+    def _new_series(self, cfg: SeriesConfig) -> Series:
+        return Series(cfg, self._config.buffer_size, track_time=bool(self._config.time_window))
+
     def _ensure_default_series(self, color=None) -> str:
         name = "_default"
         if name not in self._series:
@@ -440,7 +444,7 @@ class LivePlot:
             cfg = SeriesConfig(label="Value", color=color if color is not None else colors[idx])
             if color is None:
                 self._auto_color_idx[name] = idx
-            self._series[name] = Series(cfg, self._config.buffer_size)
+            self._series[name] = self._new_series(cfg)
             self._series_order.append(name)
             self._renderer.mark_dirty()
         return name

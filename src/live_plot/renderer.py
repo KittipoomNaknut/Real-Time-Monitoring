@@ -85,9 +85,12 @@ class Renderer:
 
         cfg = self._config
 
-        # 1. Auto-scale
+        # 0. What's on screen: (x fraction 0..1, values) per series
+        views = self._visible(series_map, series_order)
+
+        # 1. Auto-scale (visible data only)
         if cfg.auto_scale != AutoScaleMode.FIXED:
-            self._compute_auto_scale(series_map)
+            self._compute_auto_scale(views)
 
         # 2. Smooth Y-axis transition
         if cfg.smooth_auto_scale:
@@ -105,11 +108,8 @@ class Renderer:
         pw, ph = cfg.plot_w, cfg.plot_h
 
         # 5. Draw series
-        for name in series_order:
-            if name in series_map:
-                series = series_map[name]
-                if series.count >= 2:
-                    self._draw_series(series, px, py, pw, ph)
+        for name, (fx, data) in views.items():
+            self._draw_series(series_map[name], fx, data, px, py, pw, ph)
 
         # 6. Legend
         if cfg.show_legend and len(series_map) > 1:
@@ -120,12 +120,43 @@ class Renderer:
 
         # 8. Mouse tooltip
         if cfg.enable_mouse_tooltip and mouse_pos is not None:
-            self._draw_tooltip(series_map, series_order, mouse_pos, px, py, pw, ph)
+            self._draw_tooltip(series_map, views, mouse_pos, px, py, pw, ph)
 
         # 9. FPS + status bar
         self._draw_status_bar(fps, paused, status_text)
 
         return self._canvas
+
+    def _visible(self, series_map: dict[str, Series], order: list[str]) -> dict:
+        """Per series: (fx, data) where fx is the x position as a 0..1 fraction.
+
+        Index mode spreads the buffer across the width. Time mode shows the
+        last ``time_window`` seconds, anchored at the newest sample of any
+        series (so it works with any clock and freezes while paused).
+        """
+        window = self._config.time_window
+        live = [series_map[n] for n in order if n in series_map and series_map[n].count >= 2]
+        views = {}
+        if window:
+            t_end = max((s.latest_time for s in live), default=np.nan)
+            if np.isnan(t_end):
+                return views
+            t_start = t_end - window
+        for name in order:
+            s = series_map.get(name)
+            if s is None or s.count < 2:
+                continue
+            data = s.get_data()
+            if window:
+                t = s.get_times()
+                i = int(np.searchsorted(t, t_start))
+                data, fx = data[i:], (t[i:] - t_start) / window
+                if len(data) < 2:
+                    continue
+            else:
+                fx = np.linspace(0.0, 1.0, len(data))
+            views[name] = (fx, data)
+        return views
 
     # ──────────────────────────────────────────────────────
     # Background
@@ -141,9 +172,29 @@ class Renderer:
         y_min, y_max = self._display_y_min, self._display_y_max
         y_range = y_max - y_min if y_max != y_min else 1.0
 
-        # Vertical grid (minor)
-        for x in range(0, pw + 1, cfg.grid_x_spacing):
-            cv2.line(bg, (px + x, py), (px + x, py + ph), t.grid_minor, 1, self._line_type)
+        # Vertical grid: time ticks with labels, or plain spacing in index mode
+        if cfg.time_window:
+            step = _nice_step(cfg.time_window / 5)
+            k = 0
+            while k * step <= cfg.time_window + 1e-9:
+                x = px + int(round(pw * (1 - k * step / cfg.time_window)))
+                cv2.line(bg, (x, py), (x, py + ph), t.grid_minor, 1, self._line_type)
+                label = "now" if k == 0 else f"-{_format_seconds(k * step)}"
+                tw = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.35, 1)[0][0]
+                cv2.putText(
+                    bg,
+                    label,
+                    (min(x - tw // 2, cfg.width - tw - 2), py + ph + 14),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.35,
+                    t.axis_label,
+                    1,
+                    self._line_type,
+                )
+                k += 1
+        else:
+            for x in range(0, pw + 1, cfg.grid_x_spacing):
+                cv2.line(bg, (px + x, py), (px + x, py + ph), t.grid_minor, 1, self._line_type)
 
         # Horizontal grid + Y labels
         n_div = cfg.grid_y_divisions
@@ -195,18 +246,13 @@ class Renderer:
     # ──────────────────────────────────────────────────────
     # Series drawing
     # ──────────────────────────────────────────────────────
-    def _draw_series(self, series: Series, px: int, py: int, pw: int, ph: int) -> None:
-        data = series.get_data()
-        n = len(data)
-        if n < 2:
-            return
-
+    def _draw_series(
+        self, series: Series, fx: np.ndarray, data: np.ndarray, px: int, py: int, pw: int, ph: int
+    ) -> None:
         color = series.config.color
-        # x as a fraction of the plot width; decimate when points outnumber pixels
-        if n > 2 * pw:
-            fx, data = _decimate_minmax(data, pw)
-        else:
-            fx = np.linspace(0.0, 1.0, n)
+        # decimate when points outnumber pixels
+        if len(data) > 2 * pw:
+            fx, data = _decimate_minmax(fx, data, pw)
         x_coords = px + fx * pw
         y_coords = self._value_to_y(data, py, ph)
 
@@ -227,7 +273,8 @@ class Renderer:
         # Latest point dot with glow
         latest = series.latest
         if series.config.show_dot and not np.isnan(latest):
-            pt = (px + pw, int(self._value_to_y(np.array([latest]), py, ph)[0]))
+            x_last = px + int(fx[-1] * pw)
+            pt = (x_last, int(self._value_to_y(np.array([latest]), py, ph)[0]))
 
             if series.config.show_glow:
                 glow = tuple(max(0, min(255, c // 3)) for c in color)
@@ -322,7 +369,7 @@ class Renderer:
     def _draw_tooltip(
         self,
         series_map: dict,
-        order: list,
+        views: dict,
         mouse_pos: tuple[int, int],
         px: int,
         py: int,
@@ -345,21 +392,11 @@ class Renderer:
         font = cv2.FONT_HERSHEY_SIMPLEX
         y_off = 0
 
-        for name in order:
-            if name not in series_map:
-                continue
+        frac = (mx - px) / pw
+        for name, (fx, data) in views.items():
             series = series_map[name]
-            if series.count < 2:
-                continue
-
-            data = series.get_data()
-            n = len(data)
-
-            # Map mouse X to data index
-            frac = (mx - px) / pw
-            idx = int(frac * (n - 1))
-            idx = max(0, min(idx, n - 1))
-
+            # nearest sample at or after the mouse x
+            idx = min(int(np.searchsorted(fx, frac)), len(data) - 1)
             val = data[idx]
             if np.isnan(val):
                 continue
@@ -425,11 +462,11 @@ class Renderer:
     # ──────────────────────────────────────────────────────
     # Auto-scale helpers
     # ──────────────────────────────────────────────────────
-    def _compute_auto_scale(self, series_map: dict) -> None:
+    def _compute_auto_scale(self, views: dict) -> None:
         all_min, all_max = float("inf"), float("-inf")
 
-        for series in series_map.values():
-            lo, hi = series.get_min_max()
+        for _, data in views.values():
+            lo, hi = float(np.fmin.reduce(data)), float(np.fmax.reduce(data))
             if not np.isnan(lo):
                 all_min = min(all_min, lo)
                 all_max = max(all_max, hi)
@@ -492,19 +529,41 @@ def _format_number(val: float) -> str:
         return f"{val:.3f}"
 
 
-def _decimate_minmax(data: np.ndarray, columns: int) -> tuple[np.ndarray, np.ndarray]:
+def _decimate_minmax(
+    fx: np.ndarray, data: np.ndarray, columns: int
+) -> tuple[np.ndarray, np.ndarray]:
     """
-    Reduce ``data`` to a (min, max) pair per pixel column.
+    Reduce samples to a (min, max) pair per pixel column.
 
     Drawing 100k points into 700 pixels wastes time and looks identical to
     drawing each column's min and max: the envelope (spikes included) is kept.
-    Returns (x fraction 0..1, values), 2 points per column. All-NaN columns stay NaN.
+    ``fx`` (0..1, nondecreasing) gives each sample's x. Returns (fx, values)
+    with 2 points per non-empty column. All-NaN columns stay NaN (gaps).
     """
     n = len(data)
-    # first index of bin k is ceil(k*n/columns); O(columns), not O(n)
-    starts = (np.arange(columns) * n + columns - 1) // columns
+    # first sample of each column, O(columns log n); empty columns collapse
+    edges = np.searchsorted(fx, np.arange(columns) / columns)
+    starts = np.unique(edges[edges < n])
     lo = np.fmin.reduceat(data, starts)
     hi = np.fmax.reduceat(data, starts)
-    values = np.column_stack((lo, hi)).ravel()
-    fx = np.repeat(np.arange(len(starts)) / max(len(starts) - 1, 1), 2)
-    return fx, values
+    col = np.minimum(np.floor(fx[starts] * columns), columns - 1)
+    return np.repeat((col + 0.5) / columns, 2), np.column_stack((lo, hi)).ravel()
+
+
+def _nice_step(raw: float) -> float:
+    """Round up to 1, 2 or 5 x 10^k (tick spacing)."""
+    mag = 10 ** np.floor(np.log10(raw))
+    for m in (1, 2, 5, 10):
+        if raw <= m * mag:
+            return float(m * mag)
+    return float(10 * mag)
+
+
+def _format_seconds(sec: float) -> str:
+    if sec >= 3600:
+        return f"{sec / 3600:g}h"
+    if sec >= 60:
+        return f"{sec / 60:g}m"
+    if sec >= 1:
+        return f"{sec:g}s"
+    return f"{sec * 1000:g}ms"

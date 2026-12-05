@@ -80,3 +80,42 @@ def test_extend_cleans_inf_and_junk(s):
     s.extend([1.0, np.inf, None, "x"])
     assert s.valid_count == 1
     assert s.count == 4
+
+
+def test_extend_larger_than_buffer_mid_ring():
+    a, b = Series(SeriesConfig(), 4), Series(SeriesConfig(), 4)
+    a.push(0)
+    b.push(0)
+    a.extend(np.arange(1, 8))
+    for v in range(1, 8):
+        b.push(v)
+    np.testing.assert_array_equal(a.get_data(), b.get_data())
+    a.push(99)
+    b.push(99)
+    np.testing.assert_array_equal(a.get_data(), b.get_data())
+
+
+def test_times_untracked_by_default(s):
+    s.push(1)
+    assert s.get_times() is None
+    assert math.isnan(s.latest_time)
+
+
+def test_times_explicit_and_wrap():
+    s = Series(SeriesConfig(), 3, track_time=True)
+    for i in range(5):
+        s.push(i, t=10.0 + i)
+    np.testing.assert_array_equal(s.get_times(), [12, 13, 14])
+    s.extend([5, 6], t=[15, 16])
+    np.testing.assert_array_equal(s.get_times(), [14, 15, 16])
+    np.testing.assert_array_equal(s.get_data(), [4, 5, 6])
+
+
+def test_times_spread_for_batch_without_t():
+    s = Series(SeriesConfig(), 10, track_time=True)
+    s.push(0, t=0.0)
+    s.extend([1, 2, 3, 4])
+    t = s.get_times()
+    assert t[0] == 0.0
+    assert np.all(np.diff(t) > 0)  # evenly spread up to "now", not stacked
+    assert abs(t[-1] - __import__("time").time()) < 1
