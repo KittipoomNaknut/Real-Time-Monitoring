@@ -13,6 +13,9 @@ Keyboard Shortcuts (cross-platform):
   A        — Toggle Y auto-scale / freeze current range
   M        — Drop an event marker at the newest sample
   I        — Show/hide min/avg/max/sd of the visible data
+  Z / X    — Zoom the X axis in / out (around the mouse); left-drag pans,
+             right-drag selects a range to zoom into
+  L        — Back to live (also: double-click)
   +/-      — Increase/decrease target FPS by 10
 """
 
@@ -26,6 +29,8 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+
+_MOUSELEAVE = getattr(cv2, "EVENT_MOUSELEAVE", -1)
 
 
 # ────────────────────────────────────────────────────────────
@@ -44,6 +49,7 @@ class MouseTracker:
         self._pos: tuple[int, int] | None = None
         self._inside = False
         self._attached_window: str | None = None
+        self._events: list[tuple[int, int, int, int]] = []  # clicks / drags for gestures
 
     def attach(self, window_name: str) -> bool:
         """
@@ -64,13 +70,31 @@ class MouseTracker:
             # Will retry on next _ensure_window call
             return False
 
+    _GESTURE_EVENTS = (
+        cv2.EVENT_LBUTTONDOWN,
+        cv2.EVENT_LBUTTONUP,
+        cv2.EVENT_RBUTTONDOWN,
+        cv2.EVENT_RBUTTONUP,
+        cv2.EVENT_LBUTTONDBLCLK,
+    )
+    _DRAG_FLAGS = cv2.EVENT_FLAG_LBUTTON | cv2.EVENT_FLAG_RBUTTON
+
     def _callback(self, event: int, x: int, y: int, flags: int, param) -> None:
+        if event in self._GESTURE_EVENTS or (
+            event == cv2.EVENT_MOUSEMOVE and flags & self._DRAG_FLAGS
+        ):
+            self._events.append((event, x, y, flags))
         if event == cv2.EVENT_MOUSEMOVE:
             self._pos = (x, y)
             self._inside = True
-        elif event == cv2.EVENT_MOUSELEAVE:
+        elif event == _MOUSELEAVE:  # not defined in every OpenCV build
             self._inside = False
             self._pos = None
+
+    def drain(self) -> list[tuple[int, int, int, int]]:
+        """Take the queued click/drag events (event, x, y, flags)."""
+        events, self._events = self._events, []
+        return events
 
     @property
     def position(self) -> tuple[int, int] | None:
@@ -225,6 +249,8 @@ class KeyAction:
     toggle_autoscale: bool = False
     mark: bool = False
     toggle_stats: bool = False
+    zoom: float = 0.0  # x zoom factor (<1 in, >1 out); 0 = none
+    go_live: bool = False
     fps_delta: int = 0
     status_message: str = ""
 
@@ -260,6 +286,12 @@ def process_key(key: int) -> KeyAction:
         action.mark = True
     elif key == ord("i"):
         action.toggle_stats = True
+    elif key == ord("z"):
+        action.zoom = 0.5
+    elif key == ord("x"):
+        action.zoom = 2.0
+    elif key == ord("l"):
+        action.go_live = True
     elif key == ord("+") or key == ord("="):
         action.fps_delta = 10
     elif key == ord("-") or key == ord("_"):

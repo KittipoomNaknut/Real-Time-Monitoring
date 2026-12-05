@@ -90,6 +90,7 @@ class LivePlot:
         self.on_stale = None  # callback(series_name, seconds_without_data)
         self.on_recover = None  # callback(series_name)
         self._mark_count = 0
+        self._drag: tuple | None = None  # active mouse gesture
         self._logger = None  # CsvLogger while log_to() is active
         self._log_prefix = ""  # Dashboard cells prefix "<panel>/"
         self._last_log_t: dict[str, float] = {}
@@ -307,6 +308,9 @@ class LivePlot:
         if self._window_closed_by_user():
             self.close()
             return True
+        events = self._mouse.drain()
+        if events:
+            self._handle_mouse(events)
         if key < 0:
             return False
 
@@ -334,6 +338,12 @@ class LivePlot:
             mode = self.toggle_auto_scale()
             frozen = mode == AutoScaleMode.FIXED
             self._set_status("Y: frozen" if frozen else "Y: auto", duration=1.5)
+
+        if action.zoom:
+            self.zoom_x(action.zoom, at=self._mouse_frac())
+
+        if action.go_live:
+            self.go_live()
 
         if action.toggle_stats:
             self.show_stats = not self.show_stats
@@ -576,6 +586,92 @@ class LivePlot:
     @show_stats.setter
     def show_stats(self, on: bool) -> None:
         self._config.show_stats = on
+
+    # ── History: zoom / pan the X axis ──────────────────────
+    def zoom_x(self, factor: float, at: float | None = None) -> LivePlot:
+        """Zoom the X axis by ``factor`` (<1 = in) around fraction ``at`` (0..1, default 0.5)."""
+        with self._lock:
+            rng = self._x_range_now()
+            if rng is not None:
+                lo, hi = rng
+                anchor = lo + (0.5 if at is None else at) * (hi - lo)
+                span = (hi - lo) * factor
+                self._set_view(
+                    anchor - (anchor - lo) * factor, anchor - (anchor - lo) * factor + span
+                )
+        return self
+
+    def pan_x(self, fraction: float) -> LivePlot:
+        """Shift the view by ``fraction`` of its width (negative = back in time)."""
+        with self._lock:
+            rng = self._x_range_now()
+            if rng is not None:
+                lo, hi = rng
+                d = (hi - lo) * fraction
+                self._set_view(lo + d, hi + d)
+        return self
+
+    def go_live(self) -> LivePlot:
+        """Leave history and follow the newest data again."""
+        with self._lock:
+            self._renderer.view = None
+        return self
+
+    def _x_range_now(self) -> tuple[float, float] | None:
+        r = self._renderer
+        if r.view is not None:
+            return r.view
+        b = r.x_bounds(self._series, self._series_order)
+        return None if b is None else (b[2], b[3])
+
+    def _set_view(self, lo: float, hi: float) -> None:
+        """Clamp (lo, hi) inside the buffered data and switch to history."""
+        b = self._renderer.x_bounds(self._series, self._series_order)
+        if b is None:
+            return
+        ext_lo, ext_hi = b[0], b[1]
+        min_span = 0.05 if self._config.time_window else 4
+        span = min(max(hi - lo, min_span), max(ext_hi - ext_lo, min_span))
+        lo = min(max(lo, ext_lo), ext_hi - span)
+        self._renderer.view = (lo, lo + span)
+
+    def _mouse_frac(self) -> float | None:
+        pos = self._mouse.position
+        px, _, pw, _ = self._renderer._geom
+        if pos is None or not px <= pos[0] <= px + pw:
+            return None
+        return (pos[0] - px) / pw
+
+    def _handle_mouse(self, events) -> None:
+        """Left-drag pans, right-drag zooms to the selected range, double-click = live."""
+        r = self._renderer
+        px, py, pw, ph = r._geom
+        with self._lock:
+            for ev, x, y, _flags in events:
+                inside = px <= x <= px + pw and py <= y <= py + ph
+                if ev == cv2.EVENT_LBUTTONDBLCLK:
+                    self._drag = None
+                    r.view = None
+                elif ev == cv2.EVENT_LBUTTONDOWN and inside:
+                    self._drag = ("pan", x, self._x_range_now())
+                elif ev == cv2.EVENT_RBUTTONDOWN and inside:
+                    self._drag = ("box", x, self._x_range_now())
+                    r.selection = (x, x)
+                elif ev == cv2.EVENT_MOUSEMOVE and self._drag:
+                    kind, x0, rng = self._drag
+                    if kind == "pan" and rng is not None and abs(x - x0) >= 2:
+                        d = (x - x0) / pw * (rng[1] - rng[0])
+                        self._set_view(rng[0] - d, rng[1] - d)
+                    elif kind == "box":
+                        r.selection = (x0, x)
+                elif ev in (cv2.EVENT_LBUTTONUP, cv2.EVENT_RBUTTONUP) and self._drag:
+                    kind, x0, rng = self._drag
+                    if kind == "box" and rng is not None and abs(x - x0) > 4:
+                        fa, fb = sorted(min(max((v - px) / pw, 0.0), 1.0) for v in (x0, x))
+                        span = rng[1] - rng[0]
+                        self._set_view(rng[0] + fa * span, rng[0] + fb * span)
+                    r.selection = None
+                    self._drag = None
 
     def toggle_auto_scale(self) -> AutoScaleMode:
         """Switch between auto-scale and fixed (freezing the range now on screen)."""
