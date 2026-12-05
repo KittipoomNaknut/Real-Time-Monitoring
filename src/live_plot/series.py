@@ -35,7 +35,7 @@ from .config import SeriesConfig
 class Series:
     """A single data series backed by a circular buffer."""
 
-    __slots__ = ("config", "_buffer", "_times", "_size", "_head", "_count", "total")
+    __slots__ = ("config", "_buffer", "_times", "_size", "_head", "_count", "total", "last_times")
 
     def __init__(self, config: SeriesConfig, buffer_size: int, track_time: bool = False):
         if config.color is None:  # used without LivePlot, which assigns palette colors
@@ -48,6 +48,7 @@ class Series:
         self._head = 0
         self._count = 0
         self.total = 0  # samples ever pushed (not capped): anchors index-mode markers
+        self.last_times: np.ndarray | None = None  # times of the last extend() batch
 
     def push(self, value: float, t: float | None = None) -> None:
         """Add a value. Handles None, NaN, inf gracefully.
@@ -55,19 +56,7 @@ class Series:
         ``t`` is the sample time in seconds (default: time.time()); only kept
         when the series tracks time. Times must not decrease.
         """
-        if value is None:
-            clean = np.nan
-        elif isinstance(value, float) and (math.isnan(value) or math.isinf(value)):
-            clean = np.nan
-        else:
-            try:
-                clean = float(value)
-                # Also catch numpy inf/nan for non-float inputs
-                if math.isnan(clean) or math.isinf(clean):
-                    clean = np.nan
-            except (ValueError, TypeError):
-                clean = np.nan
-
+        clean = self._clean(value)
         self._buffer[self._head] = clean
         if self._times is not None:
             self._times[self._head] = time.time() if t is None else t
@@ -75,33 +64,45 @@ class Series:
         self._count = min(self._count + 1, self._size)
         self.total += 1
 
-    def extend(self, values, t=None) -> None:
+    @staticmethod
+    def _clean(value) -> float:
+        """float(value), or NaN for None / NaN / inf / anything non-numeric."""
+        if value is None:
+            return np.nan
+        try:
+            clean = float(value)
+        except (ValueError, TypeError):
+            return np.nan
+        return clean if math.isfinite(clean) else np.nan
+
+    def extend(self, values, t=None) -> np.ndarray:
         """Add many values at once (vectorized). NaN/inf/None become NaN.
 
         ``t``: array of sample times. If omitted, times are spread evenly
-        between the previous sample and now.
+        between the previous sample and now. Returns the cleaned values
+        (all of them, even those a small buffer can't keep).
         """
         try:
             arr = np.asarray(values, dtype=np.float64).ravel()
         except (TypeError, ValueError):  # mixed junk like [1, None, "x"]
-            for v in values:
-                self.push(v)
-            return
+            arr = np.array([self._clean(v) for v in values], dtype=np.float64)
         arr = np.where(np.isfinite(arr), arr, np.nan)
         k = len(arr)
         if k == 0:
-            return
+            return arr
         if self._times is not None:
             if t is None:
                 now = time.time()
                 last = self.latest_time
                 start = last if self._count and last < now else now
                 t = np.linspace(start, now, k + 1)[1:]
-            self._ring_write(self._times, np.broadcast_to(np.asarray(t, np.float64), (k,)))
+            self.last_times = np.broadcast_to(np.asarray(t, np.float64), (k,))
+            self._ring_write(self._times, self.last_times)
         self._ring_write(self._buffer, arr)
         self._head = (self._head + k) % self._size
         self._count = min(self._count + k, self._size)
         self.total += k
+        return arr
 
     def _ring_write(self, buf: np.ndarray, arr: np.ndarray) -> None:
         """Write arr at the head with wraparound (head is not advanced)."""

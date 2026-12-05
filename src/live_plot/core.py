@@ -90,6 +90,9 @@ class LivePlot:
         self.on_stale = None  # callback(series_name, seconds_without_data)
         self.on_recover = None  # callback(series_name)
         self._mark_count = 0
+        self._logger = None  # CsvLogger while log_to() is active
+        self._log_prefix = ""  # Dashboard cells prefix "<panel>/"
+        self._last_log_t: dict[str, float] = {}
         self._last_auto_mode = (
             self._config.auto_scale
             if self._config.auto_scale != AutoScaleMode.FIXED
@@ -482,6 +485,61 @@ class LivePlot:
         with self._lock:
             self._renderer.set_y_limits(y_min, y_max)
 
+    def log_to(self, directory: str, rotate: float | None = 3600) -> LivePlot:
+        """
+        Append every sample to CSV files in ``directory`` until stop_logging().
+
+        A new file pair starts every ``rotate`` seconds (None = one file):
+        ``liveplot_<start>.csv`` (t,series,value) and ``..._events.csv``
+        (alarms, clears, stale/recover, markers). Writes happen on a
+        background thread; push() never waits for the disk.
+        """
+        from .logger import CsvLogger
+
+        with self._lock:
+            if self._logger is not None:
+                self._logger.close()
+            self._logger = CsvLogger(directory, rotate)
+        return self
+
+    def stop_logging(self) -> list[str]:
+        """Flush and close the log files. Returns their paths."""
+        with self._lock:
+            logger, self._logger = self._logger, None
+        if logger is None:
+            return []
+        logger.close()
+        return [str(p) for p in logger.files]
+
+    def _log_samples(self, name: str, series: Series, batch: np.ndarray | None, t) -> None:
+        """Log what was ingested: the cleaned batch (all of it), or the one new sample."""
+        if batch is None:
+            values = np.array([series.latest])
+            times = np.array(
+                [
+                    series.latest_time
+                    if series._times is not None
+                    else (time.time() if t is None else float(t))
+                ]
+            )
+        else:
+            values = batch
+            if series._times is not None:
+                times = np.array(series.last_times)
+            elif t is not None:
+                times = np.broadcast_to(np.asarray(t, np.float64), (len(values),)).copy()
+            else:  # index mode: wall clock, spread up to now
+                now = time.time()
+                start = min(self._last_log_t.get(name, now), now)
+                times = np.linspace(start, now, len(values) + 1)[1:]
+        if len(times):
+            self._last_log_t[name] = float(times[-1])
+            self._logger.write(self._log_prefix + name, times, values)
+
+    def _log_event(self, kind: str, name: str = "", detail: str = "") -> None:
+        if self._logger is not None:
+            self._logger.event(kind, self._log_prefix + name if name else "", detail)
+
     def mark(self, label: str = "", t: float | None = None) -> LivePlot:
         """
         Pin an event (vertical line + label) at the newest sample, or at time t
@@ -489,6 +547,11 @@ class LivePlot:
 
             plot.mark("pump start")
         """
+        self._place_marker(label, t)
+        self._log_event("marker", "", label)
+        return self
+
+    def _place_marker(self, label: str, t: float | None) -> None:
         with self._lock:
             ref = max(self._series.values(), key=lambda s: s.count, default=None)
             name = next((n for n, s in self._series.items() if s is ref), None)
@@ -498,7 +561,6 @@ class LivePlot:
             markers.append((label, t, name, ref.total if ref is not None else 0))
             if len(markers) > 500:  # shortcut: fixed cap, oldest dropped first
                 del markers[0]
-        return self
 
     def clear_markers(self) -> None:
         with self._lock:
@@ -548,6 +610,7 @@ class LivePlot:
         if self._closed:
             return
         self._closed = True
+        self.stop_logging()
         if self._recorder.is_recording:
             self._recorder.stop()
         if self._window_created:
@@ -593,9 +656,12 @@ class LivePlot:
             return
         if np.ndim(value) == 0:
             series.push(value, t)
+            batch = None
         else:
-            series.extend(value, t)
+            batch = series.extend(value, t)
         self._last_data[name] = time.monotonic()
+        if self._logger is not None:
+            self._log_samples(name, series, batch, t)
         if self._thresholds:
             self._check_alarms(name, value, t)
 
@@ -631,11 +697,14 @@ class LivePlot:
             # edges -> callbacks
             prev = np.concatenate(([active0], active[:-1]))
             for k in np.flatnonzero(active != prev):
+                desc = f"{th.label or th.value} value={v[k]:.6g}"
                 if active[k]:
+                    self._log_event("alarm", name, desc)
                     self._alarms.add(key)
                     if th.on_alarm is not None:
                         th.on_alarm(name, float(v[k]), th)
                 else:
+                    self._log_event("clear", name, desc)
                     self._alarms.discard(key)
                     if th.on_clear is not None:
                         th.on_clear(name, float(v[k]), th)
@@ -653,9 +722,11 @@ class LivePlot:
             if age > limit:
                 stale[name] = age
         for name in stale.keys() - self._stale_names:
+            self._log_event("stale", name, f"no data {stale[name]:.1f}s")
             if self.on_stale is not None:
                 self.on_stale(name, stale[name])
         for name in self._stale_names - stale.keys():
+            self._log_event("recover", name)
             if self.on_recover is not None and name in self._series:
                 self.on_recover(name)
         self._stale_names = set(stale)

@@ -124,10 +124,31 @@ class Dashboard(LivePlot):
         for child in self._cells.values():
             child.clear(name)
 
+    def log_to(self, directory: str, rotate: float | None = 3600) -> Dashboard:
+        """One log for all cells; series are named '<plot title or cell>/<series>'."""
+        from .logger import CsvLogger
+
+        self.stop_logging()
+        logger = CsvLogger(directory, rotate)
+        with self._lock:
+            self._logger = logger
+            for (r, c), child in self._cells.items():
+                with child._lock:
+                    child._logger = logger
+                    child._log_prefix = f"{child._config.title or f'{r},{c}'}/"
+        return self
+
+    def stop_logging(self) -> list[str]:
+        for child in self._cells.values():
+            with child._lock:
+                child._logger = None
+        return super().stop_logging()
+
     def mark(self, label: str = "", t: float | None = None) -> Dashboard:
         """Pin the event on every cell."""
         for child in self._cells.values():
-            child.mark(label, t)
+            child._place_marker(label, t)
+        self._log_event("marker", "", label)  # once, not once per cell
         return self
 
     def toggle_auto_scale(self):
@@ -162,6 +183,7 @@ class Dashboard(LivePlot):
             return export_csv(merged, order, path, self._config.screenshot_dir, labels)
 
     def close(self) -> None:
+        self.stop_logging()
         for child in self._cells.values():
             child.close()
         super().close()
