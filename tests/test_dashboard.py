@@ -109,3 +109,40 @@ def test_a_key_toggles_every_cell(grid):
     assert all(p._config.auto_scale == AutoScaleMode.FIXED for p in plots)
     dash._handle_key(ord("a"))
     assert all(p._config.auto_scale != AutoScaleMode.FIXED for p in plots)
+
+
+def test_spanning_plot_fills_its_cells_and_gets_mouse_events():
+    import cv2
+    import numpy as np
+    import pytest
+
+    from live_plot import Dashboard, PlotConfig
+
+    dash = Dashboard(3, 3, cell_size=(200, 100))
+    big = dash.add_plot(0, 0, PlotConfig(time_window=10), rowspan=2, colspan=3)
+    small = [dash.add_plot(2, c) for c in range(3)]
+    assert big.canvas.shape[:2] == (200, 600)
+    with pytest.raises(ValueError):
+        dash.add_plot(1, 1)  # covered by the big plot
+    with pytest.raises(IndexError):
+        dash.add_plot(2, 2, colspan=2)  # off the grid
+    big.add_series("d").push("d", np.arange(100.0), t=np.arange(100.0))
+    for p in small:
+        p.add_series("s").push("s", [1.0, 2.0])
+    frame = dash._do_render()
+    assert frame.shape[:2] == (300, 600)
+    assert np.array_equal(frame[:200, :600], big.canvas)
+    assert np.array_equal(frame[200:, 400:], small[2].canvas)
+    assert dash._last_cell() == (2, 2) and small[2]._config.show_fps and not big._config.show_fps
+    # a drag that starts in the right half of the big plot pans the big plot
+    px, py, pw, ph = big._renderer._geom
+    x, y = 450, py + 40
+    dash._handle_mouse(
+        [
+            (cv2.EVENT_LBUTTONDOWN, x, y, 1),
+            (cv2.EVENT_MOUSEMOVE, x + 100, y, cv2.EVENT_FLAG_LBUTTON),
+            (cv2.EVENT_LBUTTONUP, x + 100, y, 0),
+        ]
+    )
+    assert big._renderer.view is not None and all(p._renderer.view is None for p in small)
+    dash.close()
