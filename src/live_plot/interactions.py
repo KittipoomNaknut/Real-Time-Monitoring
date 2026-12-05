@@ -58,8 +58,7 @@ class MouseTracker:
             # Will retry on next _ensure_window call
             return False
 
-    def _callback(self, event: int, x: int, y: int,
-                  flags: int, param) -> None:
+    def _callback(self, event: int, x: int, y: int, flags: int, param) -> None:
         if event == cv2.EVENT_MOUSEMOVE:
             self._pos = (x, y)
             self._inside = True
@@ -104,8 +103,7 @@ class VideoRecorder:
       - Fallback: 'XVID' (widely supported)
     """
 
-    def __init__(self, width: int, height: int, fps: float = 30.0,
-                 directory: str = "."):
+    def __init__(self, width: int, height: int, fps: float = 30.0, directory: str = "."):
         self._width = width
         self._height = height
         self._fps = fps
@@ -123,12 +121,11 @@ class VideoRecorder:
         self._filepath = str(path / f"liveplot_{timestamp}.mp4")
 
         # Try codecs in order of preference
-        codecs = ['mp4v', 'avc1', 'XVID']
+        codecs = ["mp4v", "avc1", "XVID"]
         for codec in codecs:
             fourcc = cv2.VideoWriter_fourcc(*codec)
             self._writer = cv2.VideoWriter(
-                self._filepath, fourcc, self._fps,
-                (self._width, self._height)
+                self._filepath, fourcc, self._fps, (self._width, self._height)
             )
             if self._writer.isOpened():
                 self._recording = True
@@ -168,6 +165,7 @@ class VideoRecorder:
 @dataclass
 class KeyAction:
     """Result of processing a key press."""
+
     quit: bool = False
     toggle_pause: bool = False
     screenshot: bool = False
@@ -189,21 +187,21 @@ def process_key(key: int) -> KeyAction:
 
     action = KeyAction()
 
-    if key == ord('q') or key == 27:       # Q or ESC
+    if key == ord("q") or key == 27:  # Q or ESC
         action.quit = True
-    elif key == ord('p') or key == 32:     # P or Space
+    elif key == ord("p") or key == 32:  # P or Space
         action.toggle_pause = True
-    elif key == ord('s'):
+    elif key == ord("s"):
         action.screenshot = True
-    elif key == ord('r'):
+    elif key == ord("r"):
         action.reset = True
-    elif key == ord('v'):
+    elif key == ord("v"):
         action.toggle_recording = True
-    elif key == ord('t'):
+    elif key == ord("t"):
         action.cycle_theme = True
-    elif key == ord('+') or key == ord('='):
+    elif key == ord("+") or key == ord("="):
         action.fps_delta = 10
-    elif key == ord('-') or key == ord('_'):
+    elif key == ord("-") or key == ord("_"):
         action.fps_delta = -10
 
     return action

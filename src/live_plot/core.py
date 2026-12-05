@@ -60,8 +60,7 @@ class LivePlot:
                 break
     """
 
-    def __init__(self, config: PlotConfig | None = None, *,
-                 window_name: str = "LivePlot"):
+    def __init__(self, config: PlotConfig | None = None, *, window_name: str = "LivePlot"):
         self._config = config or PlotConfig()
         self._window_name = window_name
 
@@ -80,7 +79,8 @@ class LivePlot:
         )
         self._mouse = MouseTracker()
         self._recorder = VideoRecorder(
-            self._config.width, self._config.height,
+            self._config.width,
+            self._config.height,
             fps=min(30.0, float(self._config.target_fps or 30)),
             directory=self._config.screenshot_dir,
         )
@@ -92,8 +92,11 @@ class LivePlot:
         self._window_created = False
         self._mouse_attached = False
         self._theme_cycle = list(THEMES.keys())
-        self._theme_index = self._theme_cycle.index(self._config.theme) \
-            if self._config.theme in self._theme_cycle else 0
+        self._theme_index = (
+            self._theme_cycle.index(self._config.theme)
+            if self._config.theme in self._theme_cycle
+            else 0
+        )
 
         # Thread safety
         self._lock = threading.Lock()
@@ -101,8 +104,7 @@ class LivePlot:
     # ──────────────────────────────────────────────────────
     # Series Management
     # ──────────────────────────────────────────────────────
-    def add_series(self, name: str,
-                   config: SeriesConfig | None = None) -> LivePlot:
+    def add_series(self, name: str, config: SeriesConfig | None = None) -> LivePlot:
         """Add a data series. Returns self for chaining."""
         if config is None:
             colors = self._renderer.theme.series_colors
@@ -207,7 +209,7 @@ class LivePlot:
     def _handle_key(self, key: int) -> bool:
         """Process keyboard input. Returns True on quit."""
         if not self._config.enable_keyboard:
-            return key == ord('q') or key == 27
+            return key == ord("q") or key == 27
 
         action = process_key(key)
 
@@ -219,10 +221,7 @@ class LivePlot:
             self._paused = not self._paused
 
         if action.screenshot:
-            path = save_screenshot(
-                self._renderer.canvas,
-                self._config.screenshot_dir
-            )
+            path = save_screenshot(self._renderer.canvas, self._config.screenshot_dir)
             self._set_status(f"Saved: {path}", duration=2.0)
 
         if action.reset:
@@ -307,14 +306,17 @@ class LivePlot:
     # Backward-compatible API
     # ──────────────────────────────────────────────────────
     @classmethod
-    def from_legacy(cls, w=640, h=480, yLimit=None,
-                    interval=0.001, invert=True, char='Y') -> LivePlot:
+    def from_legacy(
+        cls, w=640, h=480, yLimit=None, interval=0.001, invert=True, char="Y"
+    ) -> LivePlot:
         """Drop-in replacement for v1 LivePlot constructor."""
         if yLimit is None:
             yLimit = [0, 100]
         config = PlotConfig(
-            width=w, height=h,
-            y_min=yLimit[0], y_max=yLimit[1],
+            width=w,
+            height=h,
+            y_min=yLimit[0],
+            y_max=yLimit[1],
             min_update_interval=interval,
             invert_y=invert,
             title=char,
@@ -329,10 +331,7 @@ class LivePlot:
         if name not in self._series:
             colors = self._renderer.theme.series_colors
             idx = len(self._series) % len(colors)
-            cfg = SeriesConfig(
-                label="Value",
-                color=color if color is not None else colors[idx]
-            )
+            cfg = SeriesConfig(label="Value", color=color if color is not None else colors[idx])
             self._series[name] = Series(cfg, self._config.buffer_size)
             self._series_order.append(name)
             self._renderer.mark_dirty()

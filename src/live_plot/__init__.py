@@ -37,10 +37,12 @@ del _version, _PNF
 import os as _os
 import platform as _platform
 
-if (_platform.system() == 'Linux'
-        and _os.environ.get('XDG_SESSION_TYPE', '').lower() == 'wayland'
-        and 'QT_QPA_PLATFORM' not in _os.environ):
-    _os.environ['QT_QPA_PLATFORM'] = 'xcb'
+if (
+    _platform.system() == "Linux"
+    and _os.environ.get("XDG_SESSION_TYPE", "").lower() == "wayland"
+    and "QT_QPA_PLATFORM" not in _os.environ
+):
+    _os.environ["QT_QPA_PLATFORM"] = "xcb"
 del _os, _platform
 
 # Core class
@@ -80,15 +82,26 @@ __all__ = [
     # Core
     "LivePlot",
     # Config
-    "PlotConfig", "SeriesConfig", "AutoScaleMode",
+    "PlotConfig",
+    "SeriesConfig",
+    "AutoScaleMode",
     # Colors
-    "Theme", "DARK_THEME", "LIGHT_THEME", "MIDNIGHT_THEME",
-    "get_theme", "register_theme",
+    "Theme",
+    "DARK_THEME",
+    "LIGHT_THEME",
+    "MIDNIGHT_THEME",
+    "get_theme",
+    "register_theme",
     # Frame timing
-    "FrameTimer", "TimingStrategy",
+    "FrameTimer",
+    "TimingStrategy",
     # Platform
-    "PlatformInfo", "apply_platform_fixes", "cleanup_platform",
+    "PlatformInfo",
+    "apply_platform_fixes",
+    "cleanup_platform",
     # Interactions
-    "MouseTracker", "VideoRecorder",
-    "save_screenshot", "process_key",
+    "MouseTracker",
+    "VideoRecorder",
+    "save_screenshot",
+    "process_key",
 ]

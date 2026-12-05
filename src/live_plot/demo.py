@@ -29,9 +29,11 @@ def demo_single():
     """Single sine wave — simplest usage."""
     plot = LivePlot(
         PlotConfig(
-            width=1200, height=500,
+            width=1200,
+            height=500,
             title="Single Series — Sine Wave",
-            y_min=-100, y_max=100,
+            y_min=-100,
+            y_max=100,
             target_fps=60,
         ),
         window_name="LivePlot v3 — Single",
@@ -50,9 +52,11 @@ def demo_multi():
     """Multiple waveforms with legend and tooltips."""
     plot = LivePlot(
         PlotConfig(
-            width=1200, height=600,
+            width=1200,
+            height=600,
             title="Multi-Series — Signal Monitor",
-            y_min=-120, y_max=120,
+            y_min=-120,
+            y_max=120,
             buffer_size=300,
             target_fps=60,
         ),
@@ -79,7 +83,8 @@ def demo_auto_scale():
     """Auto-scaling Y-axis with growing amplitude + noise."""
     plot = LivePlot(
         PlotConfig(
-            width=1000, height=500,
+            width=1000,
+            height=500,
             title="Auto-Scale — Growing Signal",
             auto_scale=AutoScaleMode.AUTO,
             smooth_auto_scale=True,
@@ -107,9 +112,11 @@ def demo_theme():
     """Cycle through built-in themes. Press T to switch."""
     plot = LivePlot(
         PlotConfig(
-            width=1000, height=500,
+            width=1000,
+            height=500,
             title="Theme Demo — Press [T] to cycle",
-            y_min=-100, y_max=100,
+            y_min=-100,
+            y_max=100,
             buffer_size=250,
             target_fps=60,
         ),
@@ -134,9 +141,11 @@ def demo_stress():
     """8 series at once — performance test."""
     plot = LivePlot(
         PlotConfig(
-            width=1400, height=700,
+            width=1400,
+            height=700,
             title="Stress Test — 8 Series × 500 Buffer",
-            y_min=-150, y_max=150,
+            y_min=-150,
+            y_max=150,
             buffer_size=500,
             target_fps=0,  # unlimited — see max FPS
         ),
@@ -147,11 +156,14 @@ def demo_stress():
     for i in range(8):
         name = f"ch{i}"
         names.append(name)
-        plot.add_series(name, SeriesConfig(
-            label=f"Channel {i}",
-            show_glow=(i < 3),     # glow only on first 3 for perf
-            line_width=1 + (i % 2),
-        ))
+        plot.add_series(
+            name,
+            SeriesConfig(
+                label=f"Channel {i}",
+                show_glow=(i < 3),  # glow only on first 3 for perf
+                line_width=1 + (i % 2),
+            ),
+        )
 
     x = 0
     while True:
@@ -187,7 +199,7 @@ def main():
         print("LivePlot v3.0 — Available demos:")
         print()
         for name, fn in DEMOS.items():
-            doc = fn.__doc__.strip().split('\n')[0] if fn.__doc__ else ""
+            doc = fn.__doc__.strip().split("\n")[0] if fn.__doc__ else ""
             print(f"  python -m live_plot.demo {name:8s}  →  {doc}")
         print()
         print("Running default: multi-series demo...")

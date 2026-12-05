@@ -26,9 +26,9 @@ DURATION = 5.0  # วินาทีต่อกราฟ
 
 def wait_between(name: str):
     """แสดงชื่อ test ถัดไป"""
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"  ▶ {name}")
-    print(f"{'='*60}\n")
+    print(f"{'=' * 60}\n")
 
 
 # ══════════════════════════════════════════════════════════════
@@ -39,9 +39,11 @@ def test_01_single_value():
 
     plot = LivePlot(
         PlotConfig(
-            width=1000, height=400,
+            width=1000,
+            height=400,
             title="Test 01: Single Value",
-            y_min=-100, y_max=100,
+            y_min=-100,
+            y_max=100,
             target_fps=60,
         ),
         window_name="Test 01",
@@ -66,9 +68,11 @@ def test_02_single_with_color():
 
     plot = LivePlot(
         PlotConfig(
-            width=1000, height=400,
+            width=1000,
+            height=400,
             title="Test 02: Color Changes Every 1s",
-            y_min=-100, y_max=100,
+            y_min=-100,
+            y_max=100,
             target_fps=60,
         ),
         window_name="Test 02",
@@ -78,7 +82,7 @@ def test_02_single_with_color():
         (255, 100, 255),  # Magenta
         (100, 255, 100),  # Green
         (100, 200, 255),  # Cyan
-        (80, 180, 255),   # Orange
+        (80, 180, 255),  # Orange
     ]
 
     start = time.time()
@@ -103,9 +107,11 @@ def test_03_multi_series():
 
     plot = LivePlot(
         PlotConfig(
-            width=1200, height=500,
+            width=1200,
+            height=500,
             title="Test 03: Multi-Series Signal Monitor",
-            y_min=-120, y_max=120,
+            y_min=-120,
+            y_max=120,
             buffer_size=300,
             target_fps=60,
             show_legend=True,
@@ -114,18 +120,39 @@ def test_03_multi_series():
         window_name="Test 03",
     )
 
-    plot.add_series("sin", SeriesConfig(
-        label="sin(x)", color=(255, 100, 255), line_width=2,
-        show_dot=True, show_glow=True, show_value=True,
-    ))
-    plot.add_series("cos", SeriesConfig(
-        label="cos(x)", color=(100, 255, 150), line_width=2,
-        show_dot=True, show_glow=True, show_value=True,
-    ))
-    plot.add_series("saw", SeriesConfig(
-        label="sawtooth", color=(100, 180, 255), line_width=1,
-        show_dot=True, show_glow=False, show_value=True,
-    ))
+    plot.add_series(
+        "sin",
+        SeriesConfig(
+            label="sin(x)",
+            color=(255, 100, 255),
+            line_width=2,
+            show_dot=True,
+            show_glow=True,
+            show_value=True,
+        ),
+    )
+    plot.add_series(
+        "cos",
+        SeriesConfig(
+            label="cos(x)",
+            color=(100, 255, 150),
+            line_width=2,
+            show_dot=True,
+            show_glow=True,
+            show_value=True,
+        ),
+    )
+    plot.add_series(
+        "saw",
+        SeriesConfig(
+            label="sawtooth",
+            color=(100, 180, 255),
+            line_width=1,
+            show_dot=True,
+            show_glow=False,
+            show_value=True,
+        ),
+    )
 
     start = time.time()
     x = 0
@@ -150,7 +177,8 @@ def test_04_auto_scale():
 
     plot = LivePlot(
         PlotConfig(
-            width=1000, height=500,
+            width=1000,
+            height=500,
             title="Test 04: AUTO Scale — Amplitude Grows",
             auto_scale=AutoScaleMode.AUTO,
             auto_scale_padding=0.15,
@@ -185,7 +213,8 @@ def test_05_auto_expand():
 
     plot = LivePlot(
         PlotConfig(
-            width=1000, height=500,
+            width=1000,
+            height=500,
             title="Test 05: AUTO_EXPAND — Y-axis Only Expands",
             auto_scale=AutoScaleMode.AUTO_EXPAND,
             smooth_auto_scale=True,
@@ -222,9 +251,11 @@ def test_06_nan_handling():
 
     plot = LivePlot(
         PlotConfig(
-            width=1000, height=400,
+            width=1000,
+            height=400,
             title="Test 06: NaN Gaps (line breaks every 0.5s)",
-            y_min=-100, y_max=100,
+            y_min=-100,
+            y_max=100,
             buffer_size=300,
             target_fps=60,
         ),
@@ -242,7 +273,7 @@ def test_06_nan_handling():
         in_gap = (elapsed % 0.5) < 0.1
 
         if in_gap:
-            values_to_test = [None, float('nan'), float('inf')]
+            values_to_test = [None, float("nan"), float("inf")]
             value = values_to_test[x % 3]
         else:
             value = math.sin(math.radians(x * 3)) * 80
@@ -286,9 +317,11 @@ def test_07_themes():
 
     plot = LivePlot(
         PlotConfig(
-            width=1000, height=500,
+            width=1000,
+            height=500,
             title="Test 07: Theme Demo",
-            y_min=-100, y_max=100,
+            y_min=-100,
+            y_max=100,
             buffer_size=250,
             target_fps=60,
             theme="dark",
@@ -333,13 +366,11 @@ def test_08_full_config():
             # ── ขนาด ──
             width=1200,
             height=600,
-
             # ── Margins ──
             margin_left=80,
             margin_top=60,
             margin_right=25,
             margin_bottom=45,
-
             # ── Y-axis ──
             y_min=-150.0,
             y_max=150.0,
@@ -347,15 +378,12 @@ def test_08_full_config():
             auto_scale_padding=0.1,
             smooth_auto_scale=False,
             auto_scale_speed=0.15,
-
             # ── Data ──
             buffer_size=400,
             min_update_interval=0,
-
             # ── Grid ──
             grid_x_spacing=40,
             grid_y_divisions=10,
-
             # ── Visual ──
             title="Test 08: Full Config — Every Option Set",
             theme="dark",
@@ -365,12 +393,10 @@ def test_08_full_config():
             show_shortcuts_hint=True,
             antialiased=True,
             invert_y=True,
-
             # ── Interaction ──
             enable_mouse_tooltip=True,
             enable_keyboard=True,
             screenshot_dir=".",
-
             # ── Frame rate ──
             target_fps=60,
         ),
@@ -378,33 +404,42 @@ def test_08_full_config():
     )
 
     # SeriesConfig — ทุก field กำหนดชัดเจน
-    plot.add_series("main", SeriesConfig(
-        label="Main Signal",
-        color=(255, 100, 255),
-        line_width=2,
-        show_dot=True,
-        dot_radius=6,
-        show_value=True,
-        show_glow=True,
-    ))
-    plot.add_series("secondary", SeriesConfig(
-        label="Secondary",
-        color=(100, 255, 150),
-        line_width=1,
-        show_dot=True,
-        dot_radius=4,
-        show_value=True,
-        show_glow=False,
-    ))
-    plot.add_series("noise", SeriesConfig(
-        label="Noise Floor",
-        color=(80, 180, 255),
-        line_width=1,
-        show_dot=False,          # ไม่มีจุด
-        dot_radius=3,
-        show_value=False,        # ไม่แสดงค่า
-        show_glow=False,
-    ))
+    plot.add_series(
+        "main",
+        SeriesConfig(
+            label="Main Signal",
+            color=(255, 100, 255),
+            line_width=2,
+            show_dot=True,
+            dot_radius=6,
+            show_value=True,
+            show_glow=True,
+        ),
+    )
+    plot.add_series(
+        "secondary",
+        SeriesConfig(
+            label="Secondary",
+            color=(100, 255, 150),
+            line_width=1,
+            show_dot=True,
+            dot_radius=4,
+            show_value=True,
+            show_glow=False,
+        ),
+    )
+    plot.add_series(
+        "noise",
+        SeriesConfig(
+            label="Noise Floor",
+            color=(80, 180, 255),
+            line_width=1,
+            show_dot=False,  # ไม่มีจุด
+            dot_radius=3,
+            show_value=False,  # ไม่แสดงค่า
+            show_glow=False,
+        ),
+    )
 
     start = time.time()
     x = 0
@@ -429,9 +464,11 @@ def test_09_invert_y_false():
 
     plot = LivePlot(
         PlotConfig(
-            width=1000, height=400,
+            width=1000,
+            height=400,
             title="Test 09: invert_y=False (Y increases downward)",
-            y_min=0, y_max=100,
+            y_min=0,
+            y_max=100,
             invert_y=False,
             target_fps=60,
         ),
@@ -459,9 +496,11 @@ def test_10_zero_line():
 
     plot = LivePlot(
         PlotConfig(
-            width=1000, height=400,
+            width=1000,
+            height=400,
             title="Test 10: Zero Line (y crosses 0)",
-            y_min=-80, y_max=80,
+            y_min=-80,
+            y_max=80,
             show_zero_line=True,
             target_fps=60,
         ),
@@ -489,9 +528,11 @@ def test_11_rate_limit():
 
     plot = LivePlot(
         PlotConfig(
-            width=1000, height=400,
+            width=1000,
+            height=400,
             title="Test 11: Rate Limited to ~20 updates/sec",
-            y_min=-100, y_max=100,
+            y_min=-100,
+            y_max=100,
             min_update_interval=0.05,  # 50ms = ~20 Hz
             target_fps=60,
         ),
@@ -517,9 +558,11 @@ def test_12_dynamic_y_limits():
 
     plot = LivePlot(
         PlotConfig(
-            width=1000, height=400,
+            width=1000,
+            height=400,
             title="Test 12: Dynamic Y-Limits",
-            y_min=-50, y_max=50,
+            y_min=-50,
+            y_max=50,
             target_fps=60,
         ),
         window_name="Test 12",
@@ -558,9 +601,11 @@ def test_13_pause_resume():
 
     plot = LivePlot(
         PlotConfig(
-            width=1000, height=400,
+            width=1000,
+            height=400,
             title="Test 13: Auto Pause/Resume",
-            y_min=-100, y_max=100,
+            y_min=-100,
+            y_max=100,
             target_fps=60,
         ),
         window_name="Test 13",
@@ -573,7 +618,7 @@ def test_13_pause_resume():
         elapsed = time.time() - start
 
         # toggle pause ทุก 1 วินาที
-        plot.paused = (int(elapsed) % 2 == 1)
+        plot.paused = int(elapsed) % 2 == 1
 
         value = math.sin(math.radians(x * 3)) * 100
         if plot.step(value):
@@ -590,9 +635,11 @@ def test_14_clear():
 
     plot = LivePlot(
         PlotConfig(
-            width=1000, height=400,
+            width=1000,
+            height=400,
             title="Test 14: Auto-Clear Every 2s",
-            y_min=-100, y_max=100,
+            y_min=-100,
+            y_max=100,
             buffer_size=200,
             target_fps=60,
         ),
@@ -611,10 +658,10 @@ def test_14_clear():
         clear_cycle = int(elapsed / 2)
         if clear_cycle != last_clear:
             if clear_cycle % 2 == 1:
-                plot.clear("a")   # clear เฉพาะ A
+                plot.clear("a")  # clear เฉพาะ A
                 print("  → Cleared series A only")
             else:
-                plot.clear()      # clear ทั้งหมด
+                plot.clear()  # clear ทั้งหมด
                 print("  → Cleared ALL series")
             last_clear = clear_cycle
 
@@ -636,9 +683,11 @@ def test_15_add_remove_series():
 
     plot = LivePlot(
         PlotConfig(
-            width=1000, height=400,
+            width=1000,
+            height=400,
             title="Test 15: Series Added/Removed Dynamically",
-            y_min=-100, y_max=100,
+            y_min=-100,
+            y_max=100,
             target_fps=60,
         ),
         window_name="Test 15",
@@ -654,9 +703,13 @@ def test_15_add_remove_series():
 
         # 0-2s: base only → 2-3.5s: add "extra" → 3.5-5s: remove "extra"
         if elapsed > 2.0 and not extra_added:
-            plot.add_series("extra", SeriesConfig(
-                label="Extra (added at 2s)", color=(100, 255, 255),
-            ))
+            plot.add_series(
+                "extra",
+                SeriesConfig(
+                    label="Extra (added at 2s)",
+                    color=(100, 255, 255),
+                ),
+            )
             extra_added = True
             print("  → Added 'extra' series")
         elif elapsed > 3.5 and extra_added:
@@ -682,17 +735,19 @@ def test_16_chain_api():
 
     plot = LivePlot(
         PlotConfig(
-            width=1000, height=400,
+            width=1000,
+            height=400,
             title="Test 16: Chained API",
-            y_min=-100, y_max=100,
+            y_min=-100,
+            y_max=100,
             target_fps=60,
         ),
         window_name="Test 16",
     )
 
     # Chain!
-    (plot
-        .add_series("a", SeriesConfig(label="Alpha"))
+    (
+        plot.add_series("a", SeriesConfig(label="Alpha"))
         .add_series("b", SeriesConfig(label="Beta"))
         .add_series("c", SeriesConfig(label="Gamma"))
     )
@@ -720,11 +775,13 @@ def test_17_stress():
 
     plot = LivePlot(
         PlotConfig(
-            width=1400, height=700,
+            width=1400,
+            height=700,
             title="Test 17: STRESS TEST",
-            y_min=-150, y_max=150,
+            y_min=-150,
+            y_max=150,
             buffer_size=500,
-            target_fps=0,         # UNLIMITED
+            target_fps=0,  # UNLIMITED
             show_legend=True,
             show_fps=True,
         ),
@@ -735,11 +792,14 @@ def test_17_stress():
     for i in range(8):
         name = f"ch{i}"
         names.append(name)
-        plot.add_series(name, SeriesConfig(
-            label=f"Channel {i}",
-            show_glow=(i < 3),
-            line_width=1 + (i % 2),
-        ))
+        plot.add_series(
+            name,
+            SeriesConfig(
+                label=f"Channel {i}",
+                show_glow=(i < 3),
+                line_width=1 + (i % 2),
+            ),
+        )
 
     start = time.time()
     x = 0
@@ -769,10 +829,12 @@ def test_18_antialiased_off():
 
     plot = LivePlot(
         PlotConfig(
-            width=1000, height=400,
+            width=1000,
+            height=400,
             title="Test 18: antialiased=False",
-            y_min=-100, y_max=100,
-            antialiased=False,     # LINE_8 instead of LINE_AA
+            y_min=-100,
+            y_max=100,
+            antialiased=False,  # LINE_8 instead of LINE_AA
             target_fps=60,
         ),
         window_name="Test 18",
@@ -797,15 +859,17 @@ def test_19_minimal():
 
     plot = LivePlot(
         PlotConfig(
-            width=800, height=300,
-            title="",                         # no title
-            y_min=-50, y_max=50,
+            width=800,
+            height=300,
+            title="",  # no title
+            y_min=-50,
+            y_max=50,
             show_fps=False,
             show_legend=False,
             show_zero_line=False,
             show_shortcuts_hint=False,
             enable_mouse_tooltip=False,
-            enable_keyboard=False,            # only Q works
+            enable_keyboard=False,  # only Q works
             target_fps=60,
         ),
         window_name="Test 19",
@@ -831,7 +895,8 @@ def test_20_legacy():
 
     # v1-style constructor
     plot = LivePlot.from_legacy(
-        w=1000, h=400,
+        w=1000,
+        h=400,
         yLimit=[-100, 100],
         interval=0.001,
         invert=True,
@@ -845,7 +910,7 @@ def test_20_legacy():
         y = int(math.sin(math.radians(x)) * 100)
         img = plot.update(y, color=(255, 100, 255))  # v1-style update
         cv2.imshow("Test 20", img)
-        if cv2.waitKey(1) & 0xFF == ord('q'):
+        if cv2.waitKey(1) & 0xFF == ord("q"):
             return True
 
     cv2.destroyWindow("Test 20")
@@ -862,11 +927,15 @@ def test_21_manual_embed():
 
     plot = LivePlot(
         PlotConfig(
-            width=400, height=200,
+            width=400,
+            height=200,
             title="Embedded",
-            y_min=-100, y_max=100,
-            margin_left=50, margin_top=30,
-            margin_bottom=25, margin_right=15,
+            y_min=-100,
+            y_max=100,
+            margin_left=50,
+            margin_top=30,
+            margin_bottom=25,
+            margin_right=15,
             show_shortcuts_hint=False,
         ),
         window_name="_hidden_",
@@ -884,16 +953,25 @@ def test_21_manual_embed():
         canvas[:] = (40, 30, 20)
 
         # วาง title
-        cv2.putText(canvas, "Test 21: Custom Canvas with Embedded Plot",
-                    (20, 40), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (200, 200, 220), 1)
+        cv2.putText(
+            canvas,
+            "Test 21: Custom Canvas with Embedded Plot",
+            (20, 40),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.7,
+            (200, 200, 220),
+            1,
+        )
 
         # วาง plot ที่มุมขวาล่าง
         h, w = plot_img.shape[:2]
-        canvas[canvas.shape[0]-h-20:canvas.shape[0]-20,
-               canvas.shape[1]-w-20:canvas.shape[1]-20] = plot_img
+        canvas[
+            canvas.shape[0] - h - 20 : canvas.shape[0] - 20,
+            canvas.shape[1] - w - 20 : canvas.shape[1] - 20,
+        ] = plot_img
 
         cv2.imshow("Test 21", canvas)
-        if cv2.waitKey(16) & 0xFF == ord('q'):
+        if cv2.waitKey(16) & 0xFF == ord("q"):
             return True
 
     cv2.destroyWindow("Test 21")
@@ -941,13 +1019,13 @@ if __name__ == "__main__":
     for i, test_fn in enumerate(ALL_TESTS):
         user_quit = test_fn()
         if user_quit:
-            print(f"\n⛔ User quit at test {i+1}/{len(ALL_TESTS)}")
+            print(f"\n⛔ User quit at test {i + 1}/{len(ALL_TESTS)}")
             break
         passed += 1
-        print(f"  ✅ Test {i+1:02d} passed ({passed}/{len(ALL_TESTS)})")
+        print(f"  ✅ Test {i + 1:02d} passed ({passed}/{len(ALL_TESTS)})")
 
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"  Results: {passed}/{len(ALL_TESTS)} tests completed")
     if passed == len(ALL_TESTS):
         print("  🎉 ALL TESTS PASSED!")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
