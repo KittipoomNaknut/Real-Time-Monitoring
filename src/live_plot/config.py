@@ -15,6 +15,7 @@ class AutoScaleMode(Enum):
     FIXED = "fixed"  # Use user-defined y_min/y_max
     AUTO = "auto"  # Fit to visible data each frame
     AUTO_EXPAND = "expand"  # Only expand range, never shrink
+    FIXED_EXPAND = "fixed_expand"  # y_min..y_max, widened while data is outside it
 
 
 @dataclass

@@ -292,6 +292,8 @@ from live_plot import AutoScaleMode
 PlotConfig(y_min=0, y_max=100)                          # FIXED (ค่าเริ่มต้น)
 PlotConfig(auto_scale=AutoScaleMode.AUTO)               # พอดีกับข้อมูลที่เห็น ทั้งขยายและหด
 PlotConfig(auto_scale=AutoScaleMode.AUTO_EXPAND)        # ขยายอย่างเดียว ไม่หดกลับ
+PlotConfig(y_min=0, y_max=80,
+           auto_scale=AutoScaleMode.FIXED_EXPAND)       # ฐาน 0–80 เสมอ ค่าเกินแกนขยายตาม แล้วหดกลับเมื่อค่ากลับเข้าฐาน
 ```
 
 ปรับ auto-scale ให้เหมาะกับงาน monitor:
@@ -706,7 +708,7 @@ subplots(rows=1, cols=1, *, titles=None, cell_size=(640, 280), window_name="Live
 | `scale` | `None` | HiDPI scale · `None` = `LIVEPLOT_SCALE` หรือตรวจอัตโนมัติ |
 | **แกน Y** | | |
 | `y_min`, `y_max` | `0.0`, `100.0` | ช่วงแกนในโหมด FIXED (และค่าเริ่มต้นของ auto) |
-| `auto_scale` | `AutoScaleMode.FIXED` | `FIXED` · `AUTO` · `AUTO_EXPAND` |
+| `auto_scale` | `AutoScaleMode.FIXED` | `FIXED` · `AUTO` · `AUTO_EXPAND` · `FIXED_EXPAND` |
 | `auto_scale_padding` | `0.1` | เว้นขอบบน/ล่าง (สัดส่วนของช่วง) |
 | `y_min_span` | `0.0` | auto-scale ไม่แคบกว่านี้ |
 | `y_floor`, `y_ceil` | `None` | auto-scale ไม่ต่ำ / สูงกว่านี้ |
@@ -769,6 +771,7 @@ Zone(lo, hi, level="warning", label="", color=None)
 | `FIXED` | ใช้ `y_min` / `y_max` ตลอด |
 | `AUTO` | พอดีกับข้อมูลที่เห็น ขยายและหด |
 | `AUTO_EXPAND` | ขยายอย่างเดียว เหมาะกับกราฟที่อยากให้แกนนิ่ง |
+| `FIXED_EXPAND` | แสดง `y_min`–`y_max` เสมอ ข้อมูลเกินช่วงแกนขยายตาม และกลับเป็นช่วงฐานเมื่อค่าเกินเลื่อนพ้นจอ เหมาะกับ sensor ที่มีช่วงใช้งานปกติ |
 
 ### `sources`
 

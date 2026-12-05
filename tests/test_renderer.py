@@ -261,3 +261,34 @@ def test_readout_draws_large_latest_value_and_keeps_header_left_of_it():
     missing.update_all({})  # unknown series: draws "-" instead of failing
     for p in (plain, big, missing):
         p.close()
+
+
+def test_fixed_expand_keeps_base_widens_for_outliers_and_returns():
+    import numpy as np
+
+    from live_plot import AutoScaleMode, LivePlot, PlotConfig
+
+    p = LivePlot(
+        PlotConfig(
+            y_min=0,
+            y_max=80,
+            auto_scale=AutoScaleMode.FIXED_EXPAND,
+            smooth_auto_scale=False,
+            buffer_size=50,
+        )
+    )
+    r = p._renderer
+    p.add_series("d").push("d", np.full(50, 20.0))
+    p.update_all({})
+    assert (r._display_y_min, r._display_y_max) == (0, 80)  # data inside: exactly the base
+    p.push("d", [150.0])
+    p.update_all({})
+    assert r._display_y_min == 0 and r._display_y_max > 150  # outlier widens the top only
+    p.push("d", np.full(50, 30.0))  # outlier scrolled out of the buffer
+    p.update_all({})
+    assert (r._display_y_min, r._display_y_max) == (0, 80)  # back to the base
+    p.toggle_auto_scale()
+    p.toggle_auto_scale()  # A key twice: the base survives the freeze
+    p.update_all({})
+    assert (r._display_y_min, r._display_y_max) == (0, 80)
+    p.close()
