@@ -241,3 +241,23 @@ def test_time_axis_ticks_read_like_a_clock():
         "1h",
         "1h30m",
     ]
+
+
+def test_readout_draws_large_latest_value_and_keeps_header_left_of_it():
+    import numpy as np
+
+    from live_plot import LivePlot, PlotConfig
+
+    plain = LivePlot(PlotConfig(width=500, height=240))
+    big = LivePlot(PlotConfig(width=500, height=240, readout="d", readout_unit="cm"))
+    for p in (plain, big):
+        p.add_series("d").push("d", [10.0, 17.7])
+    a, b = plain.update_all({}), big.update_all({})
+    px, py, pw, _ = big._renderer._geom
+    top_right = (slice(0, py), slice(px + pw // 2, px + pw))
+    assert (a[top_right] != b[top_right]).sum() > 300  # a big number appeared up there
+    assert np.array_equal(a[py:, :], b[py:, :])  # plot area untouched
+    missing = LivePlot(PlotConfig(width=500, height=240, readout="nope"))
+    missing.update_all({})  # unknown series: draws "-" instead of failing
+    for p in (plain, big, missing):
+        p.close()

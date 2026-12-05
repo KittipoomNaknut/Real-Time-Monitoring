@@ -151,6 +151,9 @@ class PlotConfig:
     theme: str = "dark"  # "dark", "light", "midnight", or custom
     show_fps: bool = True
     show_legend: bool = True
+    readout: str | None = None  # series shown as a large number at the top right
+    #   (its size follows margin_top: e.g. margin_top=90 for a bigger number)
+    readout_unit: str = ""  # unit printed after the readout, e.g. "cm"
     show_stats: bool = False  # min/avg/max/σ card for the visible data (I key toggles)
     show_zero_line: bool = True
     show_shortcuts_hint: bool = True  # show keyboard shortcut hints
