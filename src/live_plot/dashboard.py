@@ -53,6 +53,7 @@ class Dashboard(LivePlot):
             window_name=window_name,
         )
         self._cells: dict[tuple[int, int], LivePlot] = {}
+        self._drag_cell: tuple[int, int] | None = None
         # physical cell size at the display scale; the frame is built from cells
         sc = self._renderer.scale
         self._cw, self._ch = round(self._cell_w * sc), round(self._cell_h * sc)
@@ -149,6 +150,40 @@ class Dashboard(LivePlot):
         for child in self._cells.values():
             child._place_marker(label, t)
         self._log_event("marker", "", label)  # once, not once per cell
+        return self
+
+    # ── history: route mouse gestures to the cell under the cursor ──
+    def _cell_at(self, x: int, y: int):
+        key = (y // self._ch, x // self._cw)
+        return key, self._cells.get(key)
+
+    def _handle_mouse(self, events) -> None:
+        for ev, x, y, flags in events:
+            key = self._drag_cell if self._drag_cell is not None else self._cell_at(x, y)[0]
+            child = self._cells.get(key)
+            if child is None:
+                continue
+            r, c = key
+            child._handle_mouse([(ev, x - c * self._cw, y - r * self._ch, flags)])
+            self._drag_cell = key if child._drag else None
+
+    def zoom_x(self, factor: float, at: float | None = None) -> Dashboard:
+        pos = self._mouse.position
+        targets = list(self._cells.values())
+        if pos is not None:  # Z/X over a cell zooms that cell, around the mouse
+            key, child = self._cell_at(*pos)
+            if child is not None:
+                r, c = key
+                px, _, pw, _ = child._renderer._geom
+                at = min(max((pos[0] - c * self._cw - px) / pw, 0.0), 1.0)
+                targets = [child]
+        for child in targets:
+            child.zoom_x(factor, at)
+        return self
+
+    def go_live(self) -> Dashboard:
+        for child in self._cells.values():
+            child.go_live()
         return self
 
     @property

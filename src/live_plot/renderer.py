@@ -16,6 +16,8 @@ a ~3-5x speedup over naive full redraw.
 
 from __future__ import annotations
 
+from datetime import datetime
+
 import cv2
 import numpy as np
 
@@ -69,6 +71,10 @@ class Renderer:
         # event markers: (label, timestamp or None, series name, series.total at mark)
         self.markers: list[tuple[str, float | None, str | None, int]] = []
         self._t_start: float | None = None  # left edge of the time window this frame
+        self._view: tuple[float, float] | None = None
+        self._x_range: tuple[float, float] | None = None  # x span drawn this frame
+        self._ref_total = 0
+        self.selection: tuple[int, int] | None = None  # right-drag zoom box (pixels)
 
     @property
     def canvas(self) -> np.ndarray:
@@ -112,6 +118,16 @@ class Renderer:
     def zones(self, items: list) -> None:
         self._zones = items
         self._bg_dirty = True
+
+    @property
+    def view(self) -> tuple[float, float] | None:
+        """History view (x_lo, x_hi), or None when following live data."""
+        return self._view
+
+    @view.setter
+    def view(self, v: tuple[float, float] | None) -> None:
+        self._view = v
+        self._bg_dirty = True  # time ticks depend on the view
 
     def mark_dirty(self) -> None:
         """Force background rebuild on next render."""
@@ -171,6 +187,14 @@ class Renderer:
         for name, (fx, data) in views.items():
             self._draw_series(series_map[name], fx, data, px, py, pw, ph, dim=name in self._stale)
 
+        # 5a. Right-drag zoom selection
+        if self.selection is not None:
+            xa, xb = sorted(self.selection)
+            xa, xb = max(xa, px), min(xb, px + pw)
+            if xb > xa:
+                roi = self._canvas[py : py + ph, xa:xb]
+                cv2.addWeighted(roi, 0.75, np.full_like(roi, self._theme.title), 0.25, 0, dst=roi)
+
         # 5b. Event markers
         if self.markers:
             self._draw_markers(series_map, px, py, pw, ph)
@@ -200,34 +224,55 @@ class Renderer:
     def _visible(self, series_map: dict[str, Series], order: list[str]) -> dict:
         """Per series: (fx, data) where fx is the x position as a 0..1 fraction.
 
-        Index mode spreads the buffer across the width. Time mode shows the
-        last ``time_window`` seconds, anchored at the newest sample of any
-        series (so it works with any clock and freezes while paused).
+        Live: index mode spreads each buffer across the width; time mode shows
+        the last ``time_window`` seconds, anchored at the newest sample of any
+        series (any clock; freezes while paused). History (``self.view`` set
+        by zoom/pan): the samples whose x lies in view = (lo, hi), where x is
+        the timestamp, or in index mode the sample number aligned at the newest.
         """
         window = self._config.time_window
         live = [series_map[n] for n in order if n in series_map and series_map[n].count >= 2]
-        views = {}
+        views: dict = {}
+        self._x_range = None
+        if not live:
+            return views
+        self._ref_total = max(s.total for s in live)
         if window:
-            t_end = max((s.latest_time for s in live), default=np.nan)
+            t_end = max(s.latest_time for s in live)
             if np.isnan(t_end):
                 return views
-            t_start = t_end - window
-            self._t_start = t_start
+            lo, hi = self.view or (t_end - window, t_end)
+            self._t_start = lo
+            self._x_range = (lo, hi)
+        elif self.view:
+            lo, hi = self._x_range = self.view
         for name in order:
             s = series_map.get(name)
             if s is None or s.count < 2:
                 continue
             data = s.get_data()
-            if window:
-                t = s.get_times()
-                i = int(np.searchsorted(t, t_start))
-                data, fx = data[i:], (t[i:] - t_start) / window
-                if len(data) < 2:
-                    continue
-            else:
-                fx = np.linspace(0.0, 1.0, len(data))
-            views[name] = (fx, data)
+            if self._x_range is None:  # live index mode
+                views[name] = (np.linspace(0.0, 1.0, len(data)), data)
+                continue
+            x = s.get_times() if window else self._ref_total - s.count + np.arange(s.count)
+            i0, i1 = int(np.searchsorted(x, lo)), int(np.searchsorted(x, hi, side="right"))
+            if i1 - i0 >= 2:
+                views[name] = ((x[i0:i1] - lo) / (hi - lo), data[i0:i1])
         return views
+
+    def x_bounds(self, series_map: dict, order: list) -> tuple | None:
+        """(extent_lo, extent_hi, live_lo, live_hi) in x units, or None without data."""
+        live = [series_map[n] for n in order if n in series_map and series_map[n].count >= 2]
+        if not live:
+            return None
+        window = self._config.time_window
+        if window:
+            t_end = max(s.latest_time for s in live)
+            t_first = min(s.get_times()[0] for s in live)
+            return t_first, t_end, t_end - window, t_end
+        total = max(s.total for s in live)
+        n = max(s.count for s in live)
+        return total - n, total - 1, total - n, total - 1
 
     # ──────────────────────────────────────────────────────
     # Background
@@ -270,7 +315,26 @@ class Renderer:
                 )
 
         # Vertical ticks only on a time axis (index mode stays clean)
-        if cfg.time_window:
+        if cfg.time_window and self._view is not None:  # history: wall-clock ticks
+            lo, hi = self._view
+            step = _nice_step((hi - lo) / 5)
+            for tv in np.arange(np.ceil(lo / step) * step, hi + step * 1e-6, step):
+                x = px + int(round((tv - lo) / (hi - lo) * pw))
+                cv2.line(bg, (x, py), (x, py + ph), t.grid_minor, 1, cv2.LINE_8)
+                label = _clock(tv, step)
+                tw = cv2.getTextSize(label, font, self._f_label, 1)[0][0]
+                tx = min(max(x - tw // 2, px), px + pw - tw)
+                cv2.putText(
+                    bg,
+                    label,
+                    (tx, py + ph + u(16)),
+                    font,
+                    self._f_label,
+                    t.axis_label,
+                    1,
+                    cv2.LINE_AA,
+                )
+        elif cfg.time_window:
             step = _nice_step(cfg.time_window / 5)
             k = 0
             while k * step <= cfg.time_window + 1e-9:
@@ -395,7 +459,8 @@ class Renderer:
 
         # Latest point dot with glow
         latest = series.latest
-        if series.config.show_dot and not np.isnan(latest):
+        # history view: the newest sample is usually off screen, so no "now" dot
+        if series.config.show_dot and not np.isnan(latest) and self._view is None:
             pt = (x_last, int(self._value_to_y(np.array([latest]), py, ph)[0]))
 
             rad = self._u(series.config.dot_radius)
@@ -413,9 +478,16 @@ class Renderer:
         label, t, name, total = marker
         window = self._config.time_window
         if window:
-            if t is None or self._t_start is None:
+            if t is None or self._x_range is None:
                 return None
-            fx = (t - self._t_start) / window
+            lo, hi = self._x_range
+            fx = (t - lo) / (hi - lo)
+        elif self._x_range is not None:  # index-mode history: sample number
+            s = series_map.get(name)
+            if s is None:
+                return None
+            lo, hi = self._x_range
+            fx = (self._ref_total - s.total + total - 1 - lo) / (hi - lo)
         else:
             s = series_map.get(name)
             if s is None or s.count < 2:
@@ -675,7 +747,10 @@ class Renderer:
 
         # Card: optional time line, then swatch + label + value per series
         header = None
-        if cfg.time_window:
+        if cfg.time_window and self._view is not None:
+            lo, hi = self._view
+            header = _clock(lo + frac * (hi - lo), (hi - lo) / 50)
+        elif cfg.time_window:
             ago = (1.0 - frac) * cfg.time_window
             header = "now" if ago < 1e-3 else f"-{_format_seconds(round(ago, 2))}"
         line_h, pad, gap = u(18), u(8), u(12)
@@ -736,6 +811,8 @@ class Renderer:
         y = self._H - u(12)
 
         parts = []
+        if self._view is not None:
+            parts.append("HISTORY - L or double-click: live")
         if cfg.show_fps:
             parts.append(f"{fps:.0f} FPS")
         if paused:
@@ -745,7 +822,7 @@ class Renderer:
 
         # Left side: hints
         if cfg.show_shortcuts_hint:
-            hint = "[S]ave [E]xport [A]uto-Y [M]ark [I]nfo [P]ause [R]eset [Q]uit"
+            hint = "[S]ave [E]xport [A]uto-Y [M]ark [I]nfo [Z/X]oom [L]ive [P]ause [R]eset [Q]uit"
             cv2.putText(
                 self._canvas, hint, (u(8), y), font, 0.33 * self._s, t.fps_text, 1, cv2.LINE_AA
             )
@@ -904,6 +981,16 @@ def _limit_range(
     if floor is not None:
         lo = max(lo, floor)
     return lo, hi
+
+
+def _clock(t: float, step: float) -> str:
+    """Tick/tooltip label for an absolute time: HH:MM:SS for epoch seconds, else seconds."""
+    if t > 1e9:
+        stamp = datetime.fromtimestamp(t)
+        decimals = 0 if step >= 1 else 1 if step >= 0.1 else 2 if step >= 0.01 else 3
+        text = stamp.strftime("%H:%M:%S.%f")
+        return text[: 8 + (decimals + 1 if decimals else 0)]
+    return f"{t:.3g}s"
 
 
 def _format_age(sec: float) -> str:
