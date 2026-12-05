@@ -11,6 +11,7 @@ This is the primary public interface. It coordinates:
 
 from __future__ import annotations
 
+import dataclasses
 import threading
 import time
 
@@ -121,9 +122,12 @@ class LivePlot:
     def add_series(self, name: str, config: SeriesConfig | None = None) -> LivePlot:
         """Add a data series. Returns self for chaining."""
         if config is None:
+            config = SeriesConfig(label=name)
+        if config.color is None:
             colors = self._renderer.theme.series_colors
             idx = len(self._series) % len(colors)
-            config = SeriesConfig(label=name, color=colors[idx])
+            # copy: one SeriesConfig reused for several series must not share a color
+            config = dataclasses.replace(config, color=colors[idx])
             self._auto_color_idx[name] = idx
         with self._lock:
             self._series[name] = self._new_series(config)

@@ -22,7 +22,7 @@ class SeriesConfig:
     """Visual configuration for a single data series."""
 
     label: str = ""
-    color: tuple[int, int, int] = (255, 100, 255)
+    color: tuple[int, int, int] | None = None  # None: next color of the theme palette
     line_width: int = 2
     show_dot: bool = True
     dot_radius: int = 5
