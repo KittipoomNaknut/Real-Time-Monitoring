@@ -109,3 +109,12 @@ def test_recorder_uses_measured_fps(tmp_path, monkeypatch):
     rec.start(fps=47.5)
     rec.stop()
     assert seen["fps"] == 47.5
+
+
+def test_theme_switch_recolors_auto_series_only(plot):
+    from live_plot.colors import get_theme
+
+    plot.add_series("auto").add_series("fixed", SeriesConfig(color=(1, 2, 3)))
+    plot.set_theme("light")
+    assert plot._series["auto"].config.color == get_theme("light").series_colors[0]
+    assert plot._series["fixed"].config.color == (1, 2, 3)

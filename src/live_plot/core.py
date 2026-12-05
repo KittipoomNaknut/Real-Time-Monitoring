@@ -104,6 +104,9 @@ class LivePlot:
 
         # Thread safety
         self._lock = threading.RLock()
+        # series whose color came from the theme palette (name -> palette index),
+        # so a theme switch can recolor them
+        self._auto_color_idx: dict[str, int] = {}
 
     # ──────────────────────────────────────────────────────
     # Series Management
@@ -114,6 +117,7 @@ class LivePlot:
             colors = self._renderer.theme.series_colors
             idx = len(self._series) % len(colors)
             config = SeriesConfig(label=name, color=colors[idx])
+            self._auto_color_idx[name] = idx
         with self._lock:
             self._series[name] = Series(config, self._config.buffer_size)
             self._series_order.append(name)
@@ -125,6 +129,7 @@ class LivePlot:
         with self._lock:
             if name in self._series:
                 del self._series[name]
+                self._auto_color_idx.pop(name, None)
                 self._series_order.remove(name)
                 self._renderer.mark_dirty()
         return self
@@ -148,6 +153,7 @@ class LivePlot:
                 series_name = self._ensure_default_series(color)
                 if color is not None:
                     self._series[series_name].config.color = color
+                    self._auto_color_idx.pop(series_name, None)
             else:
                 actual_value = value
                 series_name = name_or_value
@@ -249,7 +255,7 @@ class LivePlot:
         if action.cycle_theme:
             self._theme_index = (self._theme_index + 1) % len(self._theme_cycle)
             theme_name = self._theme_cycle[self._theme_index]
-            self._renderer.theme = get_theme(theme_name)
+            self.set_theme(theme_name)
             self._set_status(f"Theme: {theme_name}", duration=1.5)
 
         if action.fps_delta != 0:
@@ -282,8 +288,13 @@ class LivePlot:
             self._renderer.set_y_limits(y_min, y_max)
 
     def set_theme(self, theme_name: str) -> None:
-        """Switch theme by name."""
-        self._renderer.theme = get_theme(theme_name)
+        """Switch theme by name. Auto-colored series take the new palette."""
+        theme = get_theme(theme_name)
+        with self._lock:
+            self._renderer.theme = theme
+            colors = theme.series_colors
+            for name, idx in self._auto_color_idx.items():
+                self._series[name].config.color = colors[idx % len(colors)]
 
     @property
     def fps(self) -> float:
@@ -349,6 +360,8 @@ class LivePlot:
             colors = self._renderer.theme.series_colors
             idx = len(self._series) % len(colors)
             cfg = SeriesConfig(label="Value", color=color if color is not None else colors[idx])
+            if color is None:
+                self._auto_color_idx[name] = idx
             self._series[name] = Series(cfg, self._config.buffer_size)
             self._series_order.append(name)
             self._renderer.mark_dirty()
