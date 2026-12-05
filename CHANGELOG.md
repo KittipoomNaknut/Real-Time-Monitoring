@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- `PlotConfig(readout=..., readout_unit=...)`: the latest value of one series as a large number.
+- `Dashboard.add_plot(..., rowspan=, colspan=)`: a plot can span several grid cells.
+
+### Fixed
+- Time-axis ticks on clock-friendly steps (`-5m … -1m` instead of `-1.66667m`).
+
 ## [4.1.0] — 2026-12-06
 
 ### Added
