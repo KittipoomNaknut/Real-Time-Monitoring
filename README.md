@@ -341,7 +341,7 @@ PlotConfig(
     height=480,
 
     # ── Margins ──
-    margin_left=70,                # พื้นที่ Y labels
+    margin_left=64,                # พื้นที่ Y labels
     margin_top=50,                 # พื้นที่ title + current values
     margin_right=20,
     margin_bottom=40,              # พื้นที่ status bar
@@ -360,7 +360,7 @@ PlotConfig(
 
     # ── Grid ──
     grid_x_spacing=50,                # pixels ระหว่างเส้น grid แนวตั้ง
-    grid_y_divisions=8,               # จำนวนช่องแนวนอน
+    grid_y_divisions=5,               # จำนวน tick แกน Y โดยประมาณ (ปัดเป็นเลขกลมๆ)
 
     # ── Visual ──
     title="",                         # ข้อความ title
@@ -411,11 +411,11 @@ PlotConfig(
 SeriesConfig(
     label="Temperature",       # ชื่อแสดงใน legend
     color=(100, 200, 255),     # BGR (ไม่ใช่ RGB!)
-    line_width=2,              # ความหนาเส้น (1-3 ดีที่สุด)
+    line_width=1,              # ความหนาเส้น (1 = บาง คมชัด)
     show_dot=True,             # จุดที่ปลายเส้น
-    dot_radius=5,              # ขนาดจุด
+    dot_radius=3,              # ขนาดจุดล่าสุด (มีขอบสีพื้นหลัง 2px)
     show_value=True,           # แสดงค่าปัจจุบันด้านบน
-    show_glow=True,            # เอฟเฟกต์เรืองแสง
+    show_glow=False,           # เอฟเฟกต์เรืองแสง (ปิดเป็นค่าเริ่มต้น)
 )
 ```
 

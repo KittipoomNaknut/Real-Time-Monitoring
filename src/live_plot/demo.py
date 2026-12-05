@@ -197,7 +197,7 @@ def demo_stream():
             auto_scale=AutoScaleMode.AUTO,
         )
     )
-    plot.add_series("signal", SeriesConfig(label="10 kHz signal", show_glow=False))
+    plot.add_series("signal", SeriesConfig(label="10 kHz signal"))
     running = True
 
     def producer():
@@ -229,12 +229,12 @@ def demo_dashboard():
         buffer_size=20_000,
         auto_scale=AutoScaleMode.AUTO,
     )
-    temp.add_series("t", SeriesConfig(label="C", show_glow=False))
+    temp.add_series("t", SeriesConfig(label="C"))
     temp.add_threshold(26, "max", on_alarm=lambda s, v, th: print(f"ALARM {s}={v:.2f}"))
-    vib.add_series("x", SeriesConfig(label="x", show_glow=False))
-    vib.add_series("y", SeriesConfig(label="y", show_glow=False))
-    pres.add_series("p", SeriesConfig(label="kPa", show_glow=False))
-    rpm.add_series("r", SeriesConfig(label="rpm", show_glow=False))
+    vib.add_series("x", SeriesConfig(label="x"))
+    vib.add_series("y", SeriesConfig(label="y"))
+    pres.add_series("p", SeriesConfig(label="kPa"))
+    rpm.add_series("r", SeriesConfig(label="rpm"))
     running = True
 
     def producer():

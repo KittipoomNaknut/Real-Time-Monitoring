@@ -150,3 +150,15 @@ def test_nice_step_and_seconds():
 def test_large_series_renders():
     r, m, o = make(values=np.sin(np.arange(50_000) / 100), n=50_000)
     r.render(m, o)
+
+
+def test_y_ticks_round_numbers_near_target():
+    from live_plot.renderer import _y_ticks
+
+    ticks = _y_ticks(100.46, 101.55, 5)
+    assert 4 <= len(ticks) <= 7
+    assert [t[1] for t in ticks][:2] == ["100.6", "100.8"]
+    labels = [lbl for _, lbl in _y_ticks(-1.2, 1.2, 5)]
+    assert "0.0" in labels and "-0.0" not in labels
+    assert _y_ticks(5, 5, 5) == [] and _y_ticks(0, float("nan"), 5) == []
+    assert [lbl for _, lbl in _y_ticks(0, 2000, 4)] == ["0", "500", "1,000", "1,500", "2,000"]
