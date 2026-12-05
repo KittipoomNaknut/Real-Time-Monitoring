@@ -1,8 +1,82 @@
-# 📊 LivePlot v3.0
+# 📊 LivePlot v4.0
 
-> **Cross-Platform High-Performance Real-Time OpenCV Plotter**
-> เวอร์ชัน 3.0.1 | Python 3.10+ | Windows & Linux (รวม Wayland)
-> Dependencies: `numpy >= 1.21` · `opencv-python >= 4.5`
+> **Cross-Platform High-Performance Real-Time Plotter for Streaming Data**
+> เวอร์ชัน 4.0.0 | Python 3.10+ | Windows & Linux (รวม Wayland)
+> Dependencies: `numpy >= 1.24` · `opencv-python >= 4.8`
+
+[![CI](https://github.com/KittipoomNaknut/Real-Time-Monitoring/actions/workflows/ci.yml/badge.svg)](https://github.com/KittipoomNaknut/Real-Time-Monitoring/actions/workflows/ci.yml)
+
+---
+
+## ✨ ใหม่ใน v4.0
+
+### Streaming: `push()` + `show()` — รับข้อมูลเร็วแค่ไหนก็ไม่หลุด
+
+`step()` วาดทุกครั้งที่เรียกและหน่วงเวลาให้ได้ target FPS → loop ที่อ่าน sensor ผ่าน `step()` ได้แค่ ~60 จุด/วินาที
+v4 แยก "รับข้อมูล" ออกจาก "วาด":
+
+```python
+import threading, numpy as np
+from live_plot import LivePlot, PlotConfig, AutoScaleMode
+
+plot = LivePlot(PlotConfig(buffer_size=50_000, auto_scale=AutoScaleMode.AUTO))
+plot.add_series("adc")
+
+def producer():                      # thread ไหนก็ได้, ความถี่เท่าไหร่ก็ได้
+    while True:
+        plot.push("adc", read_batch())   # scalar หรือ numpy array (vectorized)
+
+threading.Thread(target=producer, daemon=True).start()
+plot.show()                          # block จนกด Q / ปิดหน้าต่าง (เหมือน plt.show())
+```
+
+หรือใน loop เดียว: `plot.push(...)` แล้ว `if plot.refresh(): break` — `refresh()` วาดเฉพาะเมื่อถึงเวลาเฟรม ไม่เคย sleep
+
+### แกน X เป็นเวลา
+
+```python
+plot = LivePlot(PlotConfig(time_window=10))   # แสดง 10 วินาทีล่าสุด, label -10s … now
+plot.push("temp", 25.3)                       # timestamp = time.time() อัตโนมัติ
+plot.push("temp", values, t=timestamps)       # หรือส่ง timestamp เอง (นาฬิกาไหนก็ได้)
+```
+
+### หลายกราฟในหน้าต่างเดียว (แบบ matplotlib)
+
+```python
+from live_plot import subplots
+
+dash, (temp, vib) = subplots(2, 1, titles=["Temperature", "Vibration"], time_window=10)
+temp.add_series("t"); vib.add_series("x"); vib.add_series("y")
+# threads: temp.push("t", ...), vib.push("x", ...)
+dash.show()
+```
+
+### Threshold + Alarm
+
+```python
+plot.add_threshold(80, "max", on_alarm=lambda series, value, th: print("ALARM", series, value))
+plot.add_threshold(10, "min", above=False)
+plot.alarms          # [(series, Threshold), ...] ที่กำลัง alarm
+```
+
+เช็คทุก sample ตอนรับข้อมูล (spike ระหว่างเฟรมก็จับได้), callback เรียกครั้งเดียวตอนเข้าสู่ alarm, ขอบกราฟเปลี่ยนเป็นสีของ threshold
+
+### Export CSV
+
+```python
+plot.export_csv()            # หรือกด E → liveplot_<timestamp>.csv (series,t,value)
+```
+
+### ประสิทธิภาพ
+
+ถ้าจุดมากกว่าความกว้าง pixel จะลดเหลือ min/max ต่อคอลัมน์ (ภาพเหมือนเดิม spike ไม่หาย):
+
+| 8 เส้น, auto-scale | v3 | v4 |
+|---|---|---|
+| 20,000 จุด/เส้น | 95 ms/เฟรม | 11 ms/เฟรม |
+| 200,000 จุด/เส้น | — | 29 ms/เฟรม |
+
+ดู [CHANGELOG.md](CHANGELOG.md) สำหรับรายการเปลี่ยนแปลงทั้งหมด
 
 ---
 
@@ -85,6 +159,8 @@ python -m live_plot.demo multi        # 3 waveforms
 python -m live_plot.demo auto         # auto-scaling
 python -m live_plot.demo theme        # สลับ theme ด้วยปุ่ม T
 python -m live_plot.demo stress       # 8 เส้น × 500 buffer (benchmark)
+python -m live_plot.demo stream       # producer thread 10 kHz + show()
+python -m live_plot.demo dashboard    # 2x2 subplots + แกนเวลา + alarm
 ```
 
 ---
@@ -191,6 +267,20 @@ img = plot.update_all({"temp": 25, "hum": 60})  # หลายเส้นพร
 
 **Return:** `np.ndarray` shape `(height, width, 3)` dtype `uint8` BGR
 
+### 3.3b Streaming (v4) — แนะนำสำหรับข้อมูลความถี่สูง
+
+```python
+plot.push(42.0)                      # เก็บข้อมูลอย่างเดียว ไม่วาด (thread-safe)
+plot.push("temp", 42.0)              # named series
+plot.push("temp", np_array)          # ทั้ง batch (vectorized)
+plot.push("temp", None)              # sample หาย → เส้นขาด
+plot.push("temp", 42.0, t=ts)        # timestamp เอง (ใช้กับ time_window)
+plot.push_all({"a": 1, "b": [2, 3]})
+
+quit = plot.refresh()                # วาดถ้าถึงเวลาเฟรม, ไม่ sleep
+plot.show()                          # UI loop แบบ block จนกด Q / ปิดหน้าต่าง
+```
+
 ### 3.4 Step (All-in-One)
 
 ```python
@@ -208,7 +298,20 @@ plot.clear()                  # ล้างข้อมูลทุก series
 plot.clear("temp")            # ล้างเฉพาะ series
 plot.set_y_limits(-200, 200)  # เปลี่ยน Y-axis ตอน runtime
 plot.set_theme("light")       # สลับ theme
-plot.close()                  # ปิดทุกอย่าง (window, recording, timer)
+plot.close()                  # ปิดหน้าต่างของกราฟนี้ + recording
+
+plot.add_threshold(80, "max", above=True, color=(60, 60, 255), on_alarm=cb)
+plot.clear_thresholds()
+plot.export_csv(path=None)    # → path ของไฟล์ CSV
+```
+
+### 3.5b Dashboard / subplots (v4)
+
+```python
+dash, plots = subplots(rows, cols, titles=[...], cell_size=(640, 280), **plot_config_kwargs)
+dash = Dashboard(rows, cols, cell_size=(640, 280))
+p = dash.add_plot(row, col, PlotConfig(...))   # คืน LivePlot ปกติ (ใช้ push ได้)
+dash.show() / dash.refresh() / dash.export_csv() / dash.close()
 ```
 
 ### 3.6 Properties
@@ -216,7 +319,8 @@ plot.close()                  # ปิดทุกอย่าง (window, recor
 ```python
 plot.fps          # float — FPS ปัจจุบัน
 plot.paused       # bool  — กำลัง pause อยู่หรือไม่ (อ่าน/เขียนได้)
-plot.canvas       # np.ndarray — ภาพล่าสุดที่ render
+plot.canvas       # np.ndarray — ภาพล่าสุดที่ render (ใช้ซ้ำทุกเฟรม: .copy() ถ้าจะเก็บ)
+plot.alarms       # list[(series, Threshold)] ที่กำลัง alarm
 ```
 
 ### 3.7 Backward-Compatible Factory
@@ -252,7 +356,7 @@ PlotConfig(
 
     # ── Data ──
     buffer_size=200,                  # จำนวนจุดที่เก็บ
-    min_update_interval=0,            # rate limit (0 = ไม่จำกัด)
+    time_window=None,                 # วินาที → แกน X เป็นเวลา (None = ตามลำดับ sample)
 
     # ── Grid ──
     grid_x_spacing=50,                # pixels ระหว่างเส้น grid แนวตั้ง
@@ -414,7 +518,7 @@ plot.set_theme("cyberpunk")
 
 ### Keyboard Shortcuts
 
-ทำงานอัตโนมัติเมื่อใช้ `step()` / `step_all()`:
+ทำงานอัตโนมัติเมื่อใช้ `step()` / `step_all()` / `refresh()` / `show()`:
 
 | ปุ่ม | การทำงาน |
 |---|---|
@@ -424,6 +528,7 @@ plot.set_theme("cyberpunk")
 | **V** | เริ่ม/หยุด บันทึก Video (MP4) |
 | **R** | Reset — ล้างข้อมูลทุก series |
 | **T** | สลับ Theme (dark → light → midnight → ...) |
+| **E** | Export ข้อมูลทุก series เป็น CSV |
 | **+** / **-** | เพิ่ม/ลด target FPS ทีละ 10 |
 
 ปิด keyboard shortcuts:
