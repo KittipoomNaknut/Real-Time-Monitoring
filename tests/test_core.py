@@ -171,3 +171,30 @@ def test_time_window_tracks_time_and_accepts_t():
     p.update(5.0)  # default series also gets timestamps
     assert not np.isnan(p._series["_default"].latest_time)
     p.close()
+
+
+def test_export_csv_index_and_time_mode(tmp_path):
+    import csv
+
+    p = LivePlot(PlotConfig(screenshot_dir=str(tmp_path)))
+    p.add_series("a", SeriesConfig(label="Temp")).push("a", [1.5, None, 3.0])
+    path = p.export_csv()
+    rows = list(csv.reader(open(path)))
+    assert rows[0] == ["series", "t", "value"]
+    assert rows[1:] == [["Temp", "0", "1.5"], ["Temp", "1", "nan"], ["Temp", "2", "3.0"]]
+    p.close()
+
+    p = LivePlot(PlotConfig(time_window=5))
+    p.add_series("b").push("b", [1, 2], t=[10.0, 10.5])
+    out = tmp_path / "x.csv"
+    assert p.export_csv(str(out)) == str(out)
+    assert list(csv.reader(open(out)))[1:] == [["b", "10.0", "1.0"], ["b", "10.5", "2.0"]]
+    p.close()
+
+
+def test_e_key_exports(plot, tmp_path):
+    plot._config.screenshot_dir = str(tmp_path)
+    plot.push(1.0)
+    assert process_key(ord("e")).export_csv
+    plot._handle_key(ord("e"))
+    assert len(list(tmp_path.glob("liveplot_*.csv"))) == 1

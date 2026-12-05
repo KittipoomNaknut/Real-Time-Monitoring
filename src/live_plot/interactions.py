@@ -9,11 +9,14 @@ Keyboard Shortcuts (cross-platform):
   R        — Reset (clear all data)
   V        — Start/stop video recording (MP4)
   T        — Cycle theme (dark → light → midnight → ...)
+  E        — Export all series to CSV
   +/-      — Increase/decrease target FPS by 10
 """
 
 from __future__ import annotations
 
+import csv
+import itertools
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -70,6 +73,37 @@ class MouseTracker:
     def position(self) -> tuple[int, int] | None:
         """Current mouse (x, y) or None if outside window."""
         return self._pos if self._inside else None
+
+
+# ────────────────────────────────────────────────────────────
+# CSV export
+# ────────────────────────────────────────────────────────────
+def export_csv(series_map: dict, order: list, path: str | None = None, directory: str = ".") -> str:
+    """
+    Write every series' buffer as tidy CSV: ``series,t,value``.
+
+    ``t`` is the sample timestamp in time mode, otherwise the sample index
+    (0 = oldest kept). Missing samples are written as ``nan``. Loads directly
+    with ``pandas.read_csv``. Returns the file path.
+    """
+    if path is None:
+        Path(directory).mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]
+        path = str(Path(directory) / f"liveplot_{stamp}.csv")
+    with open(path, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["series", "t", "value"])
+        for name in order:
+            s = series_map.get(name)
+            if s is None or s.count == 0:
+                continue
+            values = s.get_data()
+            t = s.get_times()
+            if t is None:
+                t = np.arange(len(values))
+            label = s.config.label or name
+            w.writerows(zip(itertools.repeat(label), t.tolist(), values.tolist()))
+    return path
 
 
 # ────────────────────────────────────────────────────────────
@@ -177,6 +211,7 @@ class KeyAction:
     reset: bool = False
     toggle_recording: bool = False
     cycle_theme: bool = False
+    export_csv: bool = False
     fps_delta: int = 0
     status_message: str = ""
 
@@ -204,6 +239,8 @@ def process_key(key: int) -> KeyAction:
         action.toggle_recording = True
     elif key == ord("t"):
         action.cycle_theme = True
+    elif key == ord("e"):
+        action.export_csv = True
     elif key == ord("+") or key == ord("="):
         action.fps_delta = 10
     elif key == ord("-") or key == ord("_"):

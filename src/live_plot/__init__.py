@@ -17,6 +17,7 @@ Keyboard Shortcuts:
     Q/ESC  → Quit          P/Space → Pause/Resume
     S      → Screenshot    V       → Start/Stop Recording
     R      → Reset Data    T       → Cycle Theme
+    E      → Export CSV
     +/-    → Adjust FPS
 """
 
@@ -67,6 +68,7 @@ from .frame_timer import FrameTimer, TimingStrategy
 from .interactions import (
     MouseTracker,
     VideoRecorder,
+    export_csv,
     process_key,
     save_screenshot,
 )
@@ -102,6 +104,7 @@ __all__ = [
     # Interactions
     "MouseTracker",
     "VideoRecorder",
+    "export_csv",
     "save_screenshot",
     "process_key",
 ]
