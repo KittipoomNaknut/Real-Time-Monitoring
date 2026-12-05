@@ -1,5 +1,5 @@
 """
-LivePlot v4.0 — Cross-Platform High-Performance Real-Time OpenCV Plotter
+LivePlot v4.1 — Cross-Platform High-Performance Real-Time OpenCV Plotter
 =========================================================================
 
 Quick Start:
@@ -17,7 +17,9 @@ Keyboard Shortcuts:
     Q/ESC  → Quit          P/Space → Pause/Resume
     S      → Screenshot    V       → Start/Stop Recording
     R      → Reset Data    T       → Cycle Theme
-    E      → Export CSV
+    E      → Export CSV       A       → Auto-scale / freeze Y
+    M      → Mark event       I       → Stats card
+    Z/X    → Zoom X in/out    L       → Back to live
     +/-    → Adjust FPS
 """
 

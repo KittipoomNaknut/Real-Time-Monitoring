@@ -1,6 +1,6 @@
 [project]
 name = "live-plot"
-version = "4.0.0"
+version = "4.1.0"
 description = "Fast, lightweight real-time plotting for streaming data, built on OpenCV + NumPy"
 readme = "README.md"
 license = "MIT"

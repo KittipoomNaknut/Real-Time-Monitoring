@@ -1,5 +1,5 @@
 """
-LivePlot v4.0 — Demo Scripts
+LivePlot — Demo Scripts
 ==============================
 
 Usage:
@@ -23,6 +23,7 @@ import sys
 
 import numpy as np
 
+from . import __version__
 from .config import AutoScaleMode, PlotConfig, SeriesConfig
 from .core import LivePlot
 
@@ -270,14 +271,15 @@ def main():
     if len(sys.argv) > 1 and sys.argv[1] in DEMOS:
         DEMOS[sys.argv[1]]()
     else:
-        print("LivePlot v4.0 — Available demos:")
+        print(f"LivePlot v{__version__} — Available demos:")
         print()
         for name, fn in DEMOS.items():
             doc = fn.__doc__.strip().split("\n")[0] if fn.__doc__ else ""
             print(f"  python -m live_plot.demo {name:8s}  →  {doc}")
         print()
         print("Running default: multi-series demo...")
-        print("Shortcuts: [Q]uit [P]ause [S]creenshot [V]ideo [T]heme [R]eset [+/-]FPS")
+        print("Shortcuts: [Q]uit [P]ause [S]creenshot [V]ideo [T]heme [R]eset")
+        print("           [A]uto-Y [M]ark [I]nfo [Z/X]oom [L]ive [+/-]FPS")
         print()
         demo_multi()
 
