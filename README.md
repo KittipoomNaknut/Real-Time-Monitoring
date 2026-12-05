@@ -241,6 +241,7 @@ plot.clear("temp")        # ล้างข้อมูลเส้นเดี�
 - ไม่ใส่สี → ได้สีจาก palette ของ theme ตามลำดับ (ผ่านการตรวจว่าคนตาบอดสีแยกได้) และเปลี่ยนตาม theme อัตโนมัติ
 - สีเป็น **BGR** แบบ OpenCV เช่น `(0, 140, 255)` คือส้ม
 - หัวกราฟแสดงชื่อ + ค่าล่าสุดของทุกเส้น (ปิดด้วย `show_legend=False` หรือ `SeriesConfig(show_value=False)`)
+- ค่าที่สำคัญที่สุดแสดงเป็น **ตัวเลขใหญ่** มุมขวาบนได้: `PlotConfig(readout="dist", readout_unit="cm")`
 
 ### 4. หลายกราฟในหน้าต่างเดียว (Dashboard)
 
@@ -269,6 +270,14 @@ from live_plot import Dashboard, PlotConfig
 dash = Dashboard(2, 1, cell_size=(800, 260), window_name="Plant")
 a = dash.add_plot(0, 0, PlotConfig(title="Temp", y_min=0, y_max=120))
 b = dash.add_plot(1, 0, PlotConfig(title="Flow", time_window=30))
+```
+
+กราฟหลักใหญ่กว่ากราฟอื่นได้ด้วย `rowspan` / `colspan` (แบบ GridSpec ของ matplotlib):
+
+```python
+dash = Dashboard(3, 3, cell_size=(560, 290))
+main = dash.add_plot(0, 0, PlotConfig(title="Distance"), rowspan=2, colspan=3)   # 2 แถวบนเต็มความกว้าง
+temp = dash.add_plot(2, 0, PlotConfig(title="Temp"))                              # แถวล่าง 3 ช่องเล็ก
 ```
 
 - ทุกช่องเป็น `LivePlot` เต็มตัว ใช้ทุกฟีเจอร์ในคู่มือนี้ได้
@@ -675,7 +684,7 @@ subplots(rows=1, cols=1, *, titles=None, cell_size=(640, 280), window_name="Live
 
 | Method / property | รายละเอียด |
 |---|---|
-| `add_plot(row, col, config=None)` | สร้าง `LivePlot` ในช่อง (row, col) ขนาดมาจาก `cell_size` |
+| `add_plot(row, col, config=None, *, rowspan=1, colspan=1)` | สร้าง `LivePlot` ที่ช่อง (row, col) กินพื้นที่ `rowspan` × `colspan` ช่อง ขนาดมาจาก `cell_size` |
 | `plots` | รายการกราฟทุกช่อง เรียงตามแถว |
 | `refresh()` · `show()` · `step_all({})` | วาด / แสดงทั้งกริด (เหมือน `LivePlot`) |
 | `paused` · `show_stats` · `set_theme()` · `toggle_auto_scale()` · `clear()` | มีผลกับทุกช่อง |
@@ -711,6 +720,8 @@ subplots(rows=1, cols=1, *, titles=None, cell_size=(640, 280), window_name="Live
 | `stale_after` | `None` | วินาทีไม่มีข้อมูลก่อนขึ้น NO DATA · `None` = ปิด |
 | **การแสดงผล** | | |
 | `title` | `""` | ชื่อกราฟ (มุมซ้ายบน) |
+| `readout` | `None` | ชื่อ series ที่แสดงค่าล่าสุดเป็นตัวเลขใหญ่มุมขวาบน · ขนาดตาม `margin_top` (เช่น `margin_top=90` ตัวใหญ่ขึ้น) |
+| `readout_unit` | `""` | หน่วยต่อท้ายตัวเลขใหญ่ เช่น `"cm"` |
 | `theme` | `"dark"` | `"dark"` · `"light"` · `"midnight"` · ชื่อที่ register เอง |
 | `show_legend` | `True` | หัวกราฟ: ชื่อ + ค่าล่าสุดของแต่ละเส้น |
 | `show_stats` | `False` | การ์ดสถิติ |
