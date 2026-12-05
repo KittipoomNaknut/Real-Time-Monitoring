@@ -366,6 +366,8 @@ PlotConfig(
     y_max=100.0,
     auto_scale=AutoScaleMode.FIXED,   # FIXED / AUTO / AUTO_EXPAND
     auto_scale_padding=0.1,           # 10% เว้นขอบ
+    y_min_span=0.0,                   # ช่วงแคบสุดที่ auto-scale ยอม zoom (กัน noise ดูใหญ่)
+    y_floor=None, y_ceil=None,        # ขอบเขตที่ auto-scale ห้ามเลย
     smooth_auto_scale=True,           # animation เมื่อ y-axis เปลี่ยน
     auto_scale_speed=0.15,            # ความเร็ว lerp (0=หยุด, 1=ทันที)
 
@@ -545,6 +547,7 @@ plot.set_theme("cyberpunk")
 | **R** | Reset — ล้างข้อมูลทุก series |
 | **T** | สลับ Theme (dark → light → midnight → ...) |
 | **E** | Export ข้อมูลทุก series เป็น CSV |
+| **A** | สลับ Y auto-scale ↔ ค้างช่วงที่เห็นอยู่ |
 | **+** / **-** | เพิ่ม/ลด target FPS ทีละ 10 |
 
 ปิด keyboard shortcuts:

@@ -188,3 +188,28 @@ def test_tooltip_skips_series_without_data_under_cursor():
     img = r.render({"a": s}, ["a"], mouse_pos=(mx, 150))
     card = img[cfg.plot_y + 8 : cfg.plot_y + 60, mx + 12 : mx + 100]
     assert (card == empty[cfg.plot_y + 8 : cfg.plot_y + 60, mx + 12 : mx + 100]).all()
+
+
+def test_limit_range():
+    from live_plot.renderer import _limit_range
+
+    assert _limit_range(9.9, 10.1, 5, None, None) == (7.5, 12.5)  # widened around center
+    assert _limit_range(-3, 10, 0, 0, None) == (0, 13)  # slid up above floor
+    assert _limit_range(90, 110, 0, None, 100) == (80, 100)  # slid down below ceil
+    assert _limit_range(-50, 150, 0, 0, 100) == (0, 100)  # too wide: clipped both sides
+    assert _limit_range(0.1, 0.2, 10, 0, None) == (0, 10)  # span + floor
+
+
+def test_min_span_stops_zooming_into_noise():
+    cfg = PlotConfig(
+        width=400,
+        height=300,
+        auto_scale=AutoScaleMode.AUTO,
+        smooth_auto_scale=False,
+        y_min_span=10,
+        y_floor=0,
+    )
+    r, m, o = make(cfg, values=20 + np.random.default_rng(0).normal(0, 0.05, 50))
+    r.render(m, o)
+    assert r._display_y_max - r._display_y_min >= 10
+    assert abs((r._display_y_max + r._display_y_min) / 2 - 20) < 0.5

@@ -632,7 +632,7 @@ class Renderer:
 
         # Left side: hints
         if cfg.show_shortcuts_hint:
-            hint = "[S]ave [E]xport [P]ause [R]eset [Q]uit"
+            hint = "[S]ave [E]xport [A]uto-Y [P]ause [R]eset [Q]uit"
             cv2.putText(
                 self._canvas, hint, (u(8), y), font, 0.33 * self._s, t.fps_text, 1, cv2.LINE_AA
             )
@@ -677,6 +677,10 @@ class Renderer:
         if self._config.auto_scale == AutoScaleMode.AUTO_EXPAND:
             new_min = min(new_min, self._target_y_min)
             new_max = max(new_max, self._target_y_max)
+
+        new_min, new_max = _limit_range(
+            new_min, new_max, self._config.y_min_span, self._config.y_floor, self._config.y_ceil
+        )
 
         self._target_y_min = new_min
         self._target_y_max = new_max
@@ -771,6 +775,22 @@ def _nice_step(raw: float) -> float:
         if raw <= m * mag:
             return float(m * mag)
     return float(10 * mag)
+
+
+def _limit_range(
+    lo: float, hi: float, min_span: float, floor: float | None, ceil: float | None
+) -> tuple[float, float]:
+    """Widen to min_span around the center, then slide inside [floor, ceil] (clip if too wide)."""
+    if hi - lo < min_span:
+        mid = (lo + hi) / 2
+        lo, hi = mid - min_span / 2, mid + min_span / 2
+    if floor is not None and lo < floor:
+        lo, hi = floor, hi + (floor - lo)
+    if ceil is not None and hi > ceil:
+        lo, hi = lo - (hi - ceil), ceil
+    if floor is not None:
+        lo = max(lo, floor)
+    return lo, hi
 
 
 def _format_age(sec: float) -> str:

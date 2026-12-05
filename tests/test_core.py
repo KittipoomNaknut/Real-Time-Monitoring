@@ -402,3 +402,23 @@ def test_stale_header_tag_drawn():
     from live_plot.renderer import _format_age
 
     assert (_format_age(5.9), _format_age(125), _format_age(7300)) == ("5s", "2m", "2h")
+
+
+def test_a_key_toggles_auto_and_freezes(plot):
+    from live_plot import AutoScaleMode
+
+    plot._config.smooth_auto_scale = False
+    plot.add_series("v")
+    plot.toggle_auto_scale()  # FIXED -> AUTO
+    assert plot._config.auto_scale == AutoScaleMode.AUTO
+    plot.update("v", 1000)
+    plot.update("v", 2000)
+    lo, hi = plot._renderer._display_y_min, plot._renderer._display_y_max
+    assert lo < 1000 and hi > 2000
+    plot._handle_key(ord("a"))  # AUTO -> FIXED, frozen at what is on screen
+    assert plot._config.auto_scale == AutoScaleMode.FIXED
+    plot.update("v", 99999)
+    assert (plot._renderer._display_y_min, plot._renderer._display_y_max) == (lo, hi)
+    assert "frozen" in plot._status_text
+    plot._handle_key(ord("a"))
+    assert plot._config.auto_scale == AutoScaleMode.AUTO

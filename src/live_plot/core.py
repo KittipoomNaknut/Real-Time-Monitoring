@@ -19,7 +19,7 @@ import cv2
 import numpy as np
 
 from .colors import THEMES, get_theme
-from .config import PlotConfig, SeriesConfig, Threshold, Zone
+from .config import AutoScaleMode, PlotConfig, SeriesConfig, Threshold, Zone
 from .frame_timer import FrameTimer, TimingStrategy
 from .interactions import (
     MouseTracker,
@@ -89,6 +89,11 @@ class LivePlot:
         self._stale_names: set[str] = set()
         self.on_stale = None  # callback(series_name, seconds_without_data)
         self.on_recover = None  # callback(series_name)
+        self._last_auto_mode = (
+            self._config.auto_scale
+            if self._config.auto_scale != AutoScaleMode.FIXED
+            else AutoScaleMode.AUTO
+        )
 
         # Series storage
         self._series: dict[str, Series] = {}
@@ -321,6 +326,11 @@ class LivePlot:
             path = save_screenshot(self.canvas, self._config.screenshot_dir)
             self._set_status(f"Saved: {path}", duration=2.0)
 
+        if action.toggle_autoscale:
+            mode = self.toggle_auto_scale()
+            frozen = mode == AutoScaleMode.FIXED
+            self._set_status("Y: frozen" if frozen else "Y: auto", duration=1.5)
+
         if action.export_csv:
             path = self.export_csv()
             self._set_status(f"Exported: {path}", duration=2.0)
@@ -464,6 +474,19 @@ class LivePlot:
         """Update Y-axis limits at runtime."""
         with self._lock:
             self._renderer.set_y_limits(y_min, y_max)
+
+    def toggle_auto_scale(self) -> AutoScaleMode:
+        """Switch between auto-scale and fixed (freezing the range now on screen)."""
+        with self._lock:
+            cfg, r = self._config, self._renderer
+            if cfg.auto_scale == AutoScaleMode.FIXED:
+                cfg.auto_scale = self._last_auto_mode
+            else:
+                self._last_auto_mode = cfg.auto_scale
+                cfg.auto_scale = AutoScaleMode.FIXED
+                r.set_y_limits(r._display_y_min, r._display_y_max)
+            r.mark_dirty()
+            return cfg.auto_scale
 
     def set_theme(self, theme_name: str) -> None:
         """Switch theme by name. Auto-colored series take the new palette."""

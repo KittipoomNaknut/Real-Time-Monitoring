@@ -124,6 +124,16 @@ class Dashboard(LivePlot):
         for child in self._cells.values():
             child.clear(name)
 
+    def toggle_auto_scale(self):
+        """A key: all cells freeze together, or all return to their auto mode."""
+        from .config import AutoScaleMode
+
+        any_auto = any(c._config.auto_scale != AutoScaleMode.FIXED for c in self._cells.values())
+        for child in self._cells.values():
+            if (child._config.auto_scale != AutoScaleMode.FIXED) == any_auto:
+                child.toggle_auto_scale()
+        return AutoScaleMode.FIXED if any_auto else AutoScaleMode.AUTO
+
     def set_theme(self, theme_name: str) -> None:
         super().set_theme(theme_name)
         self._frame[:] = self._renderer.theme.bg

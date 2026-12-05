@@ -10,6 +10,7 @@ Keyboard Shortcuts (cross-platform):
   V        — Start/stop video recording (MP4)
   T        — Cycle theme (dark → light → midnight → ...)
   E        — Export all series to CSV
+  A        — Toggle Y auto-scale / freeze current range
   +/-      — Increase/decrease target FPS by 10
 """
 
@@ -219,6 +220,7 @@ class KeyAction:
     toggle_recording: bool = False
     cycle_theme: bool = False
     export_csv: bool = False
+    toggle_autoscale: bool = False
     fps_delta: int = 0
     status_message: str = ""
 
@@ -248,6 +250,8 @@ def process_key(key: int) -> KeyAction:
         action.cycle_theme = True
     elif key == ord("e"):
         action.export_csv = True
+    elif key == ord("a"):
+        action.toggle_autoscale = True
     elif key == ord("+") or key == ord("="):
         action.fps_delta = 10
     elif key == ord("-") or key == ord("_"):
