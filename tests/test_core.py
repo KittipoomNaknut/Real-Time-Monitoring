@@ -247,3 +247,33 @@ def test_config_without_color_gets_palette_color(plot):
     cx, cy = plot._series["x"].config.color, plot._series["y"].config.color
     assert cx is not None and cy is not None and cx != cy
     assert cfg.color is None  # caller's object untouched
+
+
+def test_zones_shade_background_and_tag_header(plot):
+    from live_plot import Zone
+
+    plot.add_series("t", SeriesConfig(color=(255, 0, 0)))
+    plot.add_zone(80, None, "critical", "redline").add_zone(60, 80, "warning")
+    plot._renderer.set_y_limits(0, 100)
+    img = plot.update("t", 90).copy()
+    bg = plot._renderer.theme.bg
+    cfg = plot._config
+    top = img[cfg.plot_y + 3, cfg.plot_x + cfg.plot_w // 2]
+    mid = img[cfg.plot_y + cfg.plot_h // 2, cfg.plot_x + cfg.plot_w // 2]
+    assert tuple(top) != tuple(bg)  # tinted critical band
+    assert tuple(mid) == tuple(bg)  # 50 is in no zone
+    assert plot._renderer._zone_for(90).level == "critical"
+    assert plot._renderer._zone_for(70).level == "warning"
+    assert plot._renderer._zone_for(50) is None
+    plot.clear_zones()
+    assert plot._renderer.zones == []
+    with pytest.raises(ValueError):
+        Zone(0, 1, "danger")
+    assert Zone(5, 1).lo == 1  # swapped
+
+
+def test_zone_overlap_picks_most_severe(plot):
+    plot.add_zone(50, 100, "warning").add_zone(70, 90, "critical").add_zone(0, 100, "good")
+    assert plot._renderer._zone_for(80).level == "critical"
+    assert plot._renderer._zone_for(60).level == "warning"
+    assert plot._renderer._zone_for(float("nan")) is None

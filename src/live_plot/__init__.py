@@ -52,7 +52,7 @@ from .colors import (
 )
 
 # Configuration
-from .config import AutoScaleMode, PlotConfig, SeriesConfig, Threshold
+from .config import AutoScaleMode, PlotConfig, SeriesConfig, Threshold, Zone
 from .core import LivePlot
 from .dashboard import Dashboard, subplots
 
@@ -85,6 +85,7 @@ __all__ = [
     "SeriesConfig",
     "AutoScaleMode",
     "Threshold",
+    "Zone",
     # Colors
     "Theme",
     "DARK_THEME",
