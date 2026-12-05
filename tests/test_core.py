@@ -239,3 +239,11 @@ def test_clear_resets_alarms(plot):
     plot.push("t", 5)
     plot.clear_thresholds()
     assert plot.alarms == []
+
+
+def test_config_without_color_gets_palette_color(plot):
+    cfg = SeriesConfig(show_glow=False)  # reused for two series, no color given
+    plot.add_series("x", cfg).add_series("y", cfg)
+    cx, cy = plot._series["x"].config.color, plot._series["y"].config.color
+    assert cx is not None and cy is not None and cx != cy
+    assert cfg.color is None  # caller's object untouched

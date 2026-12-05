@@ -38,6 +38,8 @@ class Series:
     __slots__ = ("config", "_buffer", "_times", "_size", "_head", "_count")
 
     def __init__(self, config: SeriesConfig, buffer_size: int, track_time: bool = False):
+        if config.color is None:  # used without LivePlot, which assigns palette colors
+            config.color = (255, 100, 255)
         self.config = config
         self._size = buffer_size
         self._buffer = np.full(buffer_size, np.nan, dtype=np.float64)
