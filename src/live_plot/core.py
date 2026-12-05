@@ -60,12 +60,16 @@ class LivePlot:
                 break
     """
 
+    _open_count = 0  # platform fixes are global; restore only when the last plot closes
+
     def __init__(self, config: PlotConfig | None = None, *, window_name: str = "LivePlot"):
         self._config = config or PlotConfig()
         self._window_name = window_name
 
         # Apply platform fixes once
         self._platform_info = apply_platform_fixes()
+        LivePlot._open_count += 1
+        self._closed = False
 
         # Series storage
         self._series: dict[str, Series] = {}
@@ -296,11 +300,21 @@ class LivePlot:
         return self._renderer.canvas
 
     def close(self) -> None:
-        """Cleanup all resources."""
+        """Release this plot's window and recorder. Safe to call twice."""
+        if self._closed:
+            return
+        self._closed = True
         if self._recorder.is_recording:
             self._recorder.stop()
-        self._timer.stop()
-        cleanup_platform()
+        if self._window_created:
+            try:
+                cv2.destroyWindow(self._window_name)  # only ours, not other plots'
+            except cv2.error:
+                pass  # user already closed it
+            self._window_created = False
+        LivePlot._open_count -= 1
+        if LivePlot._open_count == 0:
+            cleanup_platform()
 
     # ──────────────────────────────────────────────────────
     # Backward-compatible API

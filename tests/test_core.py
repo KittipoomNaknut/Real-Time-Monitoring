@@ -1,3 +1,4 @@
+import cv2
 import numpy as np
 import pytest
 
@@ -71,3 +72,18 @@ def test_key_mapping():
 def test_normalize_key_strips_modifier_bits():
     assert normalize_key(0x100000 | ord("q")) == ord("q")
     assert normalize_key(-1) == -1
+
+
+def test_close_only_destroys_own_window(monkeypatch):
+    destroyed, all_destroyed = [], []
+    monkeypatch.setattr(cv2, "destroyWindow", destroyed.append)
+    monkeypatch.setattr(cv2, "destroyAllWindows", lambda: all_destroyed.append(1))
+    a = LivePlot(window_name="A")
+    b = LivePlot(window_name="B")
+    a._window_created = b._window_created = True
+    a.close()
+    a.close()  # idempotent
+    assert destroyed == ["A"]
+    assert not all_destroyed
+    assert LivePlot._open_count >= 1  # b still open
+    b.close()
