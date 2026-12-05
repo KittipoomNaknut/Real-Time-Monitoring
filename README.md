@@ -84,6 +84,16 @@ plot.mark("valve", t=timestamp)  # ระบุเวลาเอง (time_windo
 dash.mark("trip")                # Dashboard: ปักทุกกราฟ
 ```
 
+### บันทึกลงไฟล์ต่อเนื่อง
+
+```python
+plot.log_to("data/", rotate=3600)   # ทุก sample → data/liveplot_<เวลา>.csv (t,series,value)
+                                    # เหตุการณ์ → ..._events.csv (alarm, clear, stale, recover, marker)
+files = plot.stop_logging()         # หรือ close() ก็ flush ให้
+```
+
+เขียนใน background thread (`push()` ไม่ต้องรอ disk) — วัดได้ > 1 ล้าน sample/วินาที
+
 ### Export CSV
 
 ```python
