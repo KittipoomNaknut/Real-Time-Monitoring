@@ -18,11 +18,11 @@ from __future__ import annotations
 
 import math
 import sys
+
 import numpy as np
 
+from .config import AutoScaleMode, PlotConfig, SeriesConfig
 from .core import LivePlot
-from .config import PlotConfig, SeriesConfig, AutoScaleMode
-from .frame_timer import TimingStrategy
 
 
 def demo_single():
@@ -184,7 +184,7 @@ def main():
     if len(sys.argv) > 1 and sys.argv[1] in DEMOS:
         DEMOS[sys.argv[1]]()
     else:
-        print(f"LivePlot v3.0 — Available demos:")
+        print("LivePlot v3.0 — Available demos:")
         print()
         for name, fn in DEMOS.items():
             doc = fn.__doc__.strip().split('\n')[0] if fn.__doc__ else ""

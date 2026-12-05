@@ -37,7 +37,6 @@ from __future__ import annotations
 import ctypes
 import platform
 import warnings
-from typing import Optional
 
 
 class PlatformInfo:
@@ -78,7 +77,7 @@ class _TimerResolution:
     """
 
     _boosted: bool = False
-    _ntdll: Optional[ctypes.WinDLL] = None  # type: ignore[assignment]
+    _ntdll: ctypes.WinDLL | None = None  # type: ignore[assignment]
     _previous_resolution: int = 0
 
     @classmethod
@@ -105,7 +104,6 @@ class _TimerResolution:
                 cls._ntdll = ntdll
                 cls._previous_resolution = current.value
                 cls._boosted = True
-                actual_ms = current.value / 10000.0
                 return True
             else:
                 warnings.warn(

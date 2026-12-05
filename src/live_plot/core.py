@@ -13,23 +13,25 @@ from __future__ import annotations
 
 import threading
 import time
-from typing import Optional
 
 import cv2
 import numpy as np
 
-from .config import PlotConfig, SeriesConfig, AutoScaleMode
-from .colors import Theme, get_theme, THEMES
-from .series import Series
-from .renderer import Renderer
+from .colors import THEMES, get_theme
+from .config import PlotConfig, SeriesConfig
 from .frame_timer import FrameTimer, TimingStrategy
 from .interactions import (
-    MouseTracker, VideoRecorder, KeyAction,
-    process_key, save_screenshot,
+    MouseTracker,
+    VideoRecorder,
+    process_key,
+    save_screenshot,
 )
 from .platform_utils import (
-    PlatformInfo, apply_platform_fixes, cleanup_platform,
+    apply_platform_fixes,
+    cleanup_platform,
 )
+from .renderer import Renderer
+from .series import Series
 
 
 class LivePlot:
@@ -58,7 +60,7 @@ class LivePlot:
                 break
     """
 
-    def __init__(self, config: Optional[PlotConfig] = None, *,
+    def __init__(self, config: PlotConfig | None = None, *,
                  window_name: str = "LivePlot"):
         self._config = config or PlotConfig()
         self._window_name = window_name
@@ -100,7 +102,7 @@ class LivePlot:
     # Series Management
     # ──────────────────────────────────────────────────────
     def add_series(self, name: str,
-                   config: Optional[SeriesConfig] = None) -> 'LivePlot':
+                   config: SeriesConfig | None = None) -> LivePlot:
         """Add a data series. Returns self for chaining."""
         if config is None:
             colors = self._renderer.theme.series_colors
@@ -112,7 +114,7 @@ class LivePlot:
             self._renderer.mark_dirty()
         return self
 
-    def remove_series(self, name: str) -> 'LivePlot':
+    def remove_series(self, name: str) -> LivePlot:
         """Remove a data series."""
         with self._lock:
             if name in self._series:
@@ -234,7 +236,7 @@ class LivePlot:
             else:
                 try:
                     path = self._recorder.start()
-                    self._set_status(f"Recording...", duration=1.0)
+                    self._set_status("Recording...", duration=1.0)
                 except RuntimeError as e:
                     self._set_status(f"Record failed: {e}", duration=3.0)
 
@@ -258,7 +260,7 @@ class LivePlot:
     # ──────────────────────────────────────────────────────
     # Utility methods
     # ──────────────────────────────────────────────────────
-    def clear(self, name: Optional[str] = None) -> None:
+    def clear(self, name: str | None = None) -> None:
         """Clear data from one or all series."""
         with self._lock:
             if name:
@@ -306,7 +308,7 @@ class LivePlot:
     # ──────────────────────────────────────────────────────
     @classmethod
     def from_legacy(cls, w=640, h=480, yLimit=None,
-                    interval=0.001, invert=True, char='Y') -> 'LivePlot':
+                    interval=0.001, invert=True, char='Y') -> LivePlot:
         """Drop-in replacement for v1 LivePlot constructor."""
         if yLimit is None:
             yLimit = [0, 100]

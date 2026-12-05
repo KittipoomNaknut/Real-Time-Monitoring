@@ -14,16 +14,12 @@ Keyboard Shortcuts (cross-platform):
 
 from __future__ import annotations
 
-import time
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Optional, Callable
-from dataclasses import dataclass, field
 
 import cv2
 import numpy as np
-
-from .platform_utils import PlatformInfo
 
 
 # ────────────────────────────────────────────────────────────
@@ -39,9 +35,9 @@ class MouseTracker:
     """
 
     def __init__(self):
-        self._pos: Optional[tuple[int, int]] = None
+        self._pos: tuple[int, int] | None = None
         self._inside = False
-        self._attached_window: Optional[str] = None
+        self._attached_window: str | None = None
 
     def attach(self, window_name: str) -> bool:
         """
@@ -72,7 +68,7 @@ class MouseTracker:
             self._pos = None
 
     @property
-    def position(self) -> Optional[tuple[int, int]]:
+    def position(self) -> tuple[int, int] | None:
         """Current mouse (x, y) or None if outside window."""
         return self._pos if self._inside else None
 
@@ -114,8 +110,8 @@ class VideoRecorder:
         self._height = height
         self._fps = fps
         self._directory = directory
-        self._writer: Optional[cv2.VideoWriter] = None
-        self._filepath: Optional[str] = None
+        self._writer: cv2.VideoWriter | None = None
+        self._filepath: str | None = None
         self._recording = False
 
     def start(self) -> str:
@@ -149,7 +145,7 @@ class VideoRecorder:
         if self._recording and self._writer is not None:
             self._writer.write(frame)
 
-    def stop(self) -> Optional[str]:
+    def stop(self) -> str | None:
         """Stop recording. Returns filepath or None."""
         if self._writer is not None:
             self._writer.release()
@@ -162,7 +158,7 @@ class VideoRecorder:
         return self._recording
 
     @property
-    def filepath(self) -> Optional[str]:
+    def filepath(self) -> str | None:
         return self._filepath
 
 

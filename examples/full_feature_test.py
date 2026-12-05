@@ -8,12 +8,17 @@ LivePlot v3.0 — Full Feature Test
 
 import math
 import time
+
 import numpy as np
 
 from live_plot import (
-    LivePlot, PlotConfig, SeriesConfig, AutoScaleMode,
-    Theme, register_theme, TimingStrategy,
+    AutoScaleMode,
+    LivePlot,
     PlatformInfo,
+    PlotConfig,
+    SeriesConfig,
+    Theme,
+    register_theme,
 )
 
 DURATION = 5.0  # วินาทีต่อกราฟ
@@ -924,12 +929,13 @@ ALL_TESTS = [
 
 
 if __name__ == "__main__":
-    print(f"╔══════════════════════════════════════════════════════════╗")
-    print(f"║  LivePlot v3.0 — Full Feature Test Suite                ║")
-    print(f"║  {len(ALL_TESTS)} tests × {DURATION}s each = ~{len(ALL_TESTS) * DURATION:.0f}s total                      ║")
+    print("╔══════════════════════════════════════════════════════════╗")
+    print("║  LivePlot v3.0 — Full Feature Test Suite                ║")
+    total = len(ALL_TESTS) * DURATION
+    print(f"║  {len(ALL_TESTS)} tests × {DURATION}s each = ~{total:.0f}s total{' ' * 22}║")
     print(f"║  Platform: {PlatformInfo.summary():44s} ║")
-    print(f"║  Press Q during any test to quit early                  ║")
-    print(f"╚══════════════════════════════════════════════════════════╝")
+    print("║  Press Q during any test to quit early                  ║")
+    print("╚══════════════════════════════════════════════════════════╝")
 
     passed = 0
     for i, test_fn in enumerate(ALL_TESTS):
@@ -943,5 +949,5 @@ if __name__ == "__main__":
     print(f"\n{'='*60}")
     print(f"  Results: {passed}/{len(ALL_TESTS)} tests completed")
     if passed == len(ALL_TESTS):
-        print(f"  🎉 ALL TESTS PASSED!")
+        print("  🎉 ALL TESTS PASSED!")
     print(f"{'='*60}")

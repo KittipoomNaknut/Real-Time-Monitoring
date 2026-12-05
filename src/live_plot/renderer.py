@@ -16,26 +16,24 @@ a ~3-5x speedup over naive full redraw.
 
 from __future__ import annotations
 
-from typing import Optional
-
 import cv2
 import numpy as np
 
-from .config import PlotConfig, AutoScaleMode
 from .colors import Theme, get_theme
+from .config import AutoScaleMode, PlotConfig
 from .series import Series
 
 
 class Renderer:
     """Stateful renderer with background caching."""
 
-    def __init__(self, config: PlotConfig, theme: Optional[Theme] = None):
+    def __init__(self, config: PlotConfig, theme: Theme | None = None):
         self._config = config
         self._theme = theme or get_theme(config.theme)
         self._line_type = cv2.LINE_AA if config.antialiased else cv2.LINE_8
 
         # Buffers
-        self._bg_cache: Optional[np.ndarray] = None
+        self._bg_cache: np.ndarray | None = None
         self._bg_dirty = True
         self._canvas = np.zeros(
             (config.height, config.width, 3), dtype=np.uint8
@@ -82,13 +80,12 @@ class Renderer:
         series_order: list[str],
         fps: float = 0.0,
         paused: bool = False,
-        mouse_pos: Optional[tuple[int, int]] = None,
+        mouse_pos: tuple[int, int] | None = None,
         status_text: str = "",
     ) -> np.ndarray:
         """Full render pipeline. Returns canvas (H×W×3 uint8 BGR)."""
 
         cfg = self._config
-        t = self._theme
 
         # 1. Auto-scale
         if cfg.auto_scale != AutoScaleMode.FIXED:
