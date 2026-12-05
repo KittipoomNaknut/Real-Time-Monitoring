@@ -42,6 +42,7 @@ del _prep
 
 # Core class
 # Colors & themes
+from . import sources
 from .colors import (
     DARK_THEME,
     LIGHT_THEME,
@@ -80,6 +81,7 @@ __all__ = [
     "LivePlot",
     "Dashboard",
     "subplots",
+    "sources",
     # Config
     "PlotConfig",
     "SeriesConfig",
