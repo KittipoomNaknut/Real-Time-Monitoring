@@ -442,7 +442,7 @@ class Renderer:
 
         # Left side: hints
         if cfg.show_shortcuts_hint:
-            hint = "[S]ave [P]ause [R]eset [Q]uit"
+            hint = "[S]ave [E]xport [P]ause [R]eset [Q]uit"
             cv2.putText(self._canvas, hint, (8, y), font, 0.33, t.fps_text, 1, self._line_type)
 
         # Right side: FPS + status

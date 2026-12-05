@@ -23,6 +23,7 @@ from .frame_timer import FrameTimer, TimingStrategy
 from .interactions import (
     MouseTracker,
     VideoRecorder,
+    export_csv,
     process_key,
     save_screenshot,
 )
@@ -316,6 +317,10 @@ class LivePlot:
             path = save_screenshot(self._renderer.canvas, self._config.screenshot_dir)
             self._set_status(f"Saved: {path}", duration=2.0)
 
+        if action.export_csv:
+            path = self.export_csv()
+            self._set_status(f"Exported: {path}", duration=2.0)
+
         if action.reset:
             self.clear()
             self._set_status("Data cleared", duration=1.5)
@@ -360,6 +365,14 @@ class LivePlot:
             else:
                 for s in self._series.values():
                     s.clear()
+
+    def export_csv(self, path: str | None = None) -> str:
+        """Save all buffered data as CSV (series,t,value). Returns the path.
+
+        Default file: liveplot_<timestamp>.csv in PlotConfig.screenshot_dir.
+        """
+        with self._lock:
+            return export_csv(self._series, self._series_order, path, self._config.screenshot_dir)
 
     def set_y_limits(self, y_min: float, y_max: float) -> None:
         """Update Y-axis limits at runtime."""
