@@ -90,6 +90,7 @@ class Threshold:
     hysteresis: float = 0.0
     delay: float = 0.0
     on_clear: Callable[[str, float, Threshold], None] | None = None
+    show_line: bool = True  # False: alarm (border, callbacks, log) without the dashed line
 
     def __post_init__(self):
         if self.hysteresis < 0 or self.delay < 0:

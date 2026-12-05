@@ -486,3 +486,23 @@ def test_dashboard_stats_toggle_all():
     dash._handle_key(ord("i"))
     assert all(p.show_stats for p in plots)
     dash.close()
+
+
+def test_threshold_without_line_still_frames_the_plot_on_alarm():
+    import numpy as np
+
+    from live_plot import LivePlot, PlotConfig
+
+    with_line = LivePlot(PlotConfig(width=400, height=240, y_min=0, y_max=30))
+    no_line = LivePlot(PlotConfig(width=400, height=240, y_min=0, y_max=30))
+    for p, show in ((with_line, True), (no_line, False)):
+        p.add_series("d").add_threshold(5, "min", above=False, show_line=show)
+        p.push("d", [20.0, 20.0])
+    a, b = with_line.update_all({}).copy(), no_line.update_all({}).copy()
+    assert not np.array_equal(a, b)  # only the dashed line differs
+    no_line.push("d", [3.0])
+    framed = no_line.update_all({})
+    px, py, pw, ph = no_line._renderer._geom
+    assert no_line.alarms and tuple(framed[py + ph // 2, px]) == (61, 60, 220)  # red border
+    with_line.close()
+    no_line.close()

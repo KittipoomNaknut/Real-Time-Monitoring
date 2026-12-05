@@ -450,6 +450,7 @@ class LivePlot:
         hysteresis: float = 0.0,
         delay: float = 0.0,
         on_clear=None,
+        show_line: bool = True,
     ) -> LivePlot:
         """
         Draw a limit line; alarm when a sample crosses it.
@@ -459,6 +460,7 @@ class LivePlot:
             plot.add_threshold(80, hysteresis=2, delay=3)  # clear below 78, after 3 s
 
         While any series is in alarm the plot border turns the line's color.
+        show_line=False keeps the alarm (border, callbacks, log) but draws no line.
         """
         th = Threshold(
             value,
@@ -468,6 +470,7 @@ class LivePlot:
             hysteresis=hysteresis,
             delay=delay,
             on_clear=on_clear,
+            show_line=show_line,
         )
         if color is not None:
             th.color = color
