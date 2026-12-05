@@ -62,6 +62,30 @@ class Series:
         self._head = (self._head + 1) % self._size
         self._count = min(self._count + 1, self._size)
 
+    def extend(self, values) -> None:
+        """Add many values at once (vectorized). NaN/inf/None become NaN."""
+        try:
+            arr = np.asarray(values, dtype=np.float64).ravel()
+        except (TypeError, ValueError):  # mixed junk like [1, None, "x"]
+            for v in values:
+                self.push(v)
+            return
+        arr = np.where(np.isfinite(arr), arr, np.nan)
+        k, size = len(arr), self._size
+        if k >= size:
+            self._buffer[:] = arr[-size:]
+            self._head, self._count = 0, size
+            return
+        end = self._head + k
+        if end <= size:
+            self._buffer[self._head : end] = arr
+        else:
+            first = size - self._head
+            self._buffer[self._head :] = arr[:first]
+            self._buffer[: k - first] = arr[first:]
+        self._head = end % size
+        self._count = min(self._count + k, size)
+
     def get_data(self) -> np.ndarray:
         """Return data in chronological order (oldest → newest)."""
         if self._count < self._size:

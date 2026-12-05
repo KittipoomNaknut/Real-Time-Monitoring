@@ -9,6 +9,7 @@ Usage:
     python -m live_plot.demo auto           # auto-scaling amplitude
     python -m live_plot.demo theme          # cycle through themes
     python -m live_plot.demo stress         # 8 series performance test
+    python -m live_plot.demo stream         # 10 kHz producer thread + show()
 
 Keyboard shortcuts active in all demos:
     Q/ESC=quit  P/Space=pause  S=screenshot  V=record  T=theme  R=reset
@@ -183,12 +184,42 @@ def demo_stress():
 # ────────────────────────────────────────────────────────────
 # Entry point
 # ────────────────────────────────────────────────────────────
+def demo_stream():
+    """10 kHz sensor in a background thread, 50k-point buffer, UI via show()."""
+    import threading
+    import time
+
+    plot = LivePlot(
+        PlotConfig(
+            title="Streaming: 10 kHz producer thread",
+            buffer_size=50_000,
+            auto_scale=AutoScaleMode.AUTO,
+        )
+    )
+    plot.add_series("signal", SeriesConfig(label="10 kHz signal", show_glow=False))
+    running = True
+
+    def producer():
+        t = 0
+        while running:
+            batch = np.arange(t, t + 100) / 10_000  # 100 samples per 10 ms = 10 kHz
+            noise = np.random.normal(0, 0.05, 100)
+            plot.push("signal", np.sin(2 * np.pi * 3 * batch) + noise)
+            t += 100
+            time.sleep(0.01)
+
+    threading.Thread(target=producer, daemon=True).start()
+    plot.show()  # blocks until Q / window closed
+    running = False
+
+
 DEMOS = {
     "single": demo_single,
     "multi": demo_multi,
     "auto": demo_auto_scale,
     "theme": demo_theme,
     "stress": demo_stress,
+    "stream": demo_stream,
 }
 
 
