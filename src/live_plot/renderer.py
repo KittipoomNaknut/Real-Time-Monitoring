@@ -523,8 +523,12 @@ class Renderer:
         rows = []  # (color, label, value text)
         for name, (fx, data) in views.items():
             series = series_map[name]
-            # nearest sample at or after the mouse x
+            if not (fx[0] <= frac <= fx[-1]):
+                continue  # no data under the cursor: don't show the nearest edge value
+            # nearest sample to the mouse x
             idx = min(int(np.searchsorted(fx, frac)), len(data) - 1)
+            if idx > 0 and frac - fx[idx - 1] < fx[idx] - frac:
+                idx -= 1
             val = data[idx]
             if np.isnan(val):
                 continue

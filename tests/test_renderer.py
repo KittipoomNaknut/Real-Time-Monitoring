@@ -175,3 +175,16 @@ def test_y_ticks_round_numbers_near_target():
     assert "0.0" in labels and "-0.0" not in labels
     assert _y_ticks(5, 5, 5) == [] and _y_ticks(0, float("nan"), 5) == []
     assert [lbl for _, lbl in _y_ticks(0, 2000, 4)] == ["0", "500", "1,000", "1,500", "2,000"]
+
+
+def test_tooltip_skips_series_without_data_under_cursor():
+    cfg = PlotConfig(width=400, height=300, time_window=10.0)
+    r = Renderer(cfg)
+    s = Series(SeriesConfig(color=(0, 0, 255)), 100, track_time=True)
+    for i in range(20):
+        s.push(50, t=8.0 + i * 0.1)  # only the last ~2 s of the window has data
+    empty = r.render({"a": s}, ["a"]).copy()
+    mx = cfg.plot_x + cfg.plot_w // 4  # around -7.5 s: no samples there
+    img = r.render({"a": s}, ["a"], mouse_pos=(mx, 150))
+    card = img[cfg.plot_y + 8 : cfg.plot_y + 60, mx + 12 : mx + 100]
+    assert (card == empty[cfg.plot_y + 8 : cfg.plot_y + 60, mx + 12 : mx + 100]).all()
