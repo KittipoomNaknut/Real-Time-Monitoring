@@ -66,6 +66,9 @@ class Renderer:
         self._thresholds: list = []
         self._zones: list = []
         self._stale: dict[str, float] = {}
+        # event markers: (label, timestamp or None, series name, series.total at mark)
+        self.markers: list[tuple[str, float | None, str | None, int]] = []
+        self._t_start: float | None = None  # left edge of the time window this frame
 
     @property
     def canvas(self) -> np.ndarray:
@@ -168,6 +171,10 @@ class Renderer:
         for name, (fx, data) in views.items():
             self._draw_series(series_map[name], fx, data, px, py, pw, ph, dim=name in self._stale)
 
+        # 5b. Event markers
+        if self.markers:
+            self._draw_markers(series_map, px, py, pw, ph)
+
         # 6. Header: legend + current values in one row above the plot
         self._draw_header(series_map, series_order, px, py - self._u(12), px + pw)
 
@@ -201,6 +208,7 @@ class Renderer:
             if np.isnan(t_end):
                 return views
             t_start = t_end - window
+            self._t_start = t_start
         for name in order:
             s = series_map.get(name)
             if s is None or s.count < 2:
@@ -395,6 +403,47 @@ class Renderer:
             # 2px ring in the surface color separates the marker from the line
             cv2.circle(self._canvas, pt, rad + self._u(2), self._theme.bg, -1, self._line_type)
             cv2.circle(self._canvas, pt, rad, color, -1, self._line_type)
+
+    def _marker_fx(self, series_map: dict, marker) -> float | None:
+        """x fraction (0..1) of a marker, or None when it has scrolled out."""
+        label, t, name, total = marker
+        window = self._config.time_window
+        if window:
+            if t is None or self._t_start is None:
+                return None
+            fx = (t - self._t_start) / window
+        else:
+            s = series_map.get(name)
+            if s is None or s.count < 2:
+                return None
+            local = (total - 1) - (s.total - s.count)  # index of the sample at mark time
+            fx = local / (s.count - 1)
+        return fx if 0.0 <= fx <= 1.0 else None
+
+    def _draw_markers(self, series_map: dict, px: int, py: int, pw: int, ph: int) -> None:
+        """Dashed vertical line + label per marker; labels stagger over 3 rows."""
+        t, u, font = self._theme, self._u, cv2.FONT_HERSHEY_SIMPLEX
+        fs = self._f_label * 0.95
+        row_right = [-(10**9)] * 3
+        for marker in self.markers:
+            fx = self._marker_fx(series_map, marker)
+            if fx is None:
+                continue
+            x = px + int(round(fx * pw))
+            for y in range(py, py + ph, u(8)):
+                cv2.line(self._canvas, (x, y), (x, min(y + u(4), py + ph)), t.axis_label, 1)
+            label = marker[0]
+            if not label:
+                continue
+            (tw, th), _ = cv2.getTextSize(label, font, fs, 1)
+            lx = x + u(5) if x + u(5) + tw <= px + pw else x - u(5) - tw
+            row = next((r for r in range(3) if lx > row_right[r] + u(6)), 0)
+            row_right[row] = lx + tw
+            ly = py + u(16) + row * u(18)
+            cv2.rectangle(
+                self._canvas, (lx - u(3), ly - th - u(3)), (lx + tw + u(3), ly + u(4)), t.bg, -1
+            )
+            cv2.putText(self._canvas, label, (lx, ly), font, fs, t.title, 1, cv2.LINE_AA)
 
     def _zone_for(self, v: float):
         """Most severe non-good zone containing v, or None."""
@@ -632,7 +681,7 @@ class Renderer:
 
         # Left side: hints
         if cfg.show_shortcuts_hint:
-            hint = "[S]ave [E]xport [A]uto-Y [P]ause [R]eset [Q]uit"
+            hint = "[S]ave [E]xport [A]uto-Y [M]ark [P]ause [R]eset [Q]uit"
             cv2.putText(
                 self._canvas, hint, (u(8), y), font, 0.33 * self._s, t.fps_text, 1, cv2.LINE_AA
             )

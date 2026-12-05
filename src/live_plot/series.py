@@ -35,7 +35,7 @@ from .config import SeriesConfig
 class Series:
     """A single data series backed by a circular buffer."""
 
-    __slots__ = ("config", "_buffer", "_times", "_size", "_head", "_count")
+    __slots__ = ("config", "_buffer", "_times", "_size", "_head", "_count", "total")
 
     def __init__(self, config: SeriesConfig, buffer_size: int, track_time: bool = False):
         if config.color is None:  # used without LivePlot, which assigns palette colors
@@ -47,6 +47,7 @@ class Series:
         self._times = np.full(buffer_size, np.nan) if track_time else None
         self._head = 0
         self._count = 0
+        self.total = 0  # samples ever pushed (not capped): anchors index-mode markers
 
     def push(self, value: float, t: float | None = None) -> None:
         """Add a value. Handles None, NaN, inf gracefully.
@@ -72,6 +73,7 @@ class Series:
             self._times[self._head] = time.time() if t is None else t
         self._head = (self._head + 1) % self._size
         self._count = min(self._count + 1, self._size)
+        self.total += 1
 
     def extend(self, values, t=None) -> None:
         """Add many values at once (vectorized). NaN/inf/None become NaN.
@@ -99,6 +101,7 @@ class Series:
         self._ring_write(self._buffer, arr)
         self._head = (self._head + k) % self._size
         self._count = min(self._count + k, self._size)
+        self.total += k
 
     def _ring_write(self, buf: np.ndarray, arr: np.ndarray) -> None:
         """Write arr at the head with wraparound (head is not advanced)."""
@@ -171,3 +174,4 @@ class Series:
             self._times[:] = np.nan
         self._head = 0
         self._count = 0
+        self.total = 0
