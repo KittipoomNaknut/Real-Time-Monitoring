@@ -28,6 +28,7 @@ from .series import Series
 TITLE_SCALE = 0.5  # Hershey simplex: ~13 px cap height
 LABEL_SCALE = 0.36  # axis ticks, legend, tooltip
 VALUE_SCALE = 0.42  # current values in the header
+READOUT_SCALE = 1.1  # large readout at the default 50 px top margin; grows with margin_top
 BAND_ALPHA = 0.28  # opacity of the min/max band for dense series
 ZONE_ALPHA = 0.13  # tint of status zones over the surface
 
@@ -203,8 +204,12 @@ class Renderer:
         if cfg.show_stats and views:
             self._draw_stats(series_map, views, px, py, pw)
 
-        # 6. Header: legend + current values in one row above the plot
-        self._draw_header(series_map, series_order, px, py - self._u(12), px + pw)
+        # 6. Header: legend + current values in one row above the plot,
+        #    left of the large readout when there is one
+        right = px + pw
+        if cfg.readout:
+            right = self._draw_readout(series_map.get(cfg.readout), px + pw) - self._u(24)
+        self._draw_header(series_map, series_order, px, py - self._u(12), right)
 
         # 8. Mouse tooltip
         if cfg.enable_mouse_tooltip and mouse_pos is not None:
@@ -698,6 +703,48 @@ class Renderer:
                     cv2.LINE_AA,
                 )
             x += width + u(18)
+
+    def _draw_readout(self, series: Series | None, right: int) -> int:
+        """Latest value of ``series`` as a large number, right-aligned. Returns its left x."""
+        cfg, t, u = self._config, self._theme, self._u
+        font = cv2.FONT_HERSHEY_SIMPLEX
+        v = series.latest if series is not None else float("nan")
+        text = "-" if np.isnan(v) else _format_number(v)
+        stale = series is None or np.isnan(v) or cfg.readout in self._stale
+        # sized to the space above the plot: a larger margin_top gives a larger number
+        fs = READOUT_SCALE * self._s * max(cfg.margin_top, 30) / 50
+        thick = self._thin(2 * fs / (READOUT_SCALE * self._s))
+        baseline = self._geom[1] - u(12)
+        unit_w = (
+            cv2.getTextSize(cfg.readout_unit, font, self._f_label, 1)[0][0]
+            if cfg.readout_unit
+            else 0
+        )
+        x_unit = right - unit_w
+        tw = cv2.getTextSize(text, font, fs, thick)[0][0]
+        x = x_unit - (u(6) if unit_w else 0) - tw
+        cv2.putText(
+            self._canvas,
+            text,
+            (x, baseline),
+            font,
+            fs,
+            t.axis_label if stale else t.value_text,
+            thick,
+            cv2.LINE_AA,
+        )
+        if unit_w:
+            cv2.putText(
+                self._canvas,
+                cfg.readout_unit,
+                (x_unit, baseline),
+                font,
+                self._f_label,
+                t.axis_label,
+                1,
+                cv2.LINE_AA,
+            )
+        return x
 
     # ──────────────────────────────────────────────────────
     # Mouse tooltip
