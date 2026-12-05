@@ -1,5 +1,5 @@
 """
-LivePlot v3.0 — Cross-Platform High-Performance Real-Time OpenCV Plotter
+LivePlot v4.0 — Cross-Platform High-Performance Real-Time OpenCV Plotter
 =========================================================================
 
 Quick Start:

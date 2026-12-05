@@ -1,5 +1,5 @@
 """
-LivePlot v3.0 — Demo Scripts
+LivePlot v4.0 — Demo Scripts
 ==============================
 
 Usage:
@@ -270,7 +270,7 @@ def main():
     if len(sys.argv) > 1 and sys.argv[1] in DEMOS:
         DEMOS[sys.argv[1]]()
     else:
-        print("LivePlot v3.0 — Available demos:")
+        print("LivePlot v4.0 — Available demos:")
         print()
         for name, fn in DEMOS.items():
             doc = fn.__doc__.strip().split("\n")[0] if fn.__doc__ else ""
