@@ -241,7 +241,7 @@ class LivePlot:
                 self._set_status(f"Recorded: {path}", duration=2.0)
             else:
                 try:
-                    path = self._recorder.start()
+                    path = self._recorder.start(fps=self._timer.fps)
                     self._set_status("Recording...", duration=1.0)
                 except RuntimeError as e:
                     self._set_status(f"Record failed: {e}", duration=3.0)

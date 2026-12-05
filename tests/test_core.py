@@ -87,3 +87,25 @@ def test_close_only_destroys_own_window(monkeypatch):
     assert not all_destroyed
     assert LivePlot._open_count >= 1  # b still open
     b.close()
+
+
+def test_recorder_uses_measured_fps(tmp_path, monkeypatch):
+    from live_plot.interactions import VideoRecorder
+
+    seen = {}
+
+    class FakeWriter:
+        def __init__(self, path, fourcc, fps, size):
+            seen["fps"] = fps
+
+        def isOpened(self):
+            return True
+
+        def release(self):
+            pass
+
+    monkeypatch.setattr(cv2, "VideoWriter", FakeWriter)
+    rec = VideoRecorder(100, 100, fps=30, directory=str(tmp_path))
+    rec.start(fps=47.5)
+    rec.stop()
+    assert seen["fps"] == 47.5
