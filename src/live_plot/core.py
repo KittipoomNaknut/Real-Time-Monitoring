@@ -91,6 +91,7 @@ class LivePlot:
         self.on_recover = None  # callback(series_name)
         self._mark_count = 0
         self._drag: tuple | None = None  # active mouse gesture
+        self._web = None  # WebServer while serve() is active
         self._logger = None  # CsvLogger while log_to() is active
         self._log_prefix = ""  # Dashboard cells prefix "<panel>/"
         self._last_log_t: dict[str, float] = {}
@@ -297,6 +298,8 @@ class LivePlot:
             cv2.imshow(self._window_name, img)
             if self._recorder.is_recording:
                 self._recorder.write_frame(img)
+            if self._web is not None:
+                self._web.publish(img)
 
         # Frame pacing + keyboard
         if paced:
@@ -497,6 +500,40 @@ class LivePlot:
         """Update Y-axis limits at runtime."""
         with self._lock:
             self._renderer.set_y_limits(y_min, y_max)
+
+    def serve(
+        self,
+        port: int = 8080,
+        host: str = "127.0.0.1",
+        *,
+        fps: float = 10.0,
+        quality: int = 80,
+        block: bool = False,
+    ):
+        """
+        Stream this plot to a browser as MJPEG (open the returned ``.url``).
+
+        host="0.0.0.0" makes it reachable from other devices (read-only view).
+        Without a window loop the server renders frames itself; block=True
+        keeps the calling thread serving until Ctrl+C, for headless scripts.
+        """
+        from .web import WebServer
+
+        if self._web is not None:
+            self._web.stop()
+        self._web = WebServer(self, port, host, fps, quality)
+        if block:
+            try:
+                while True:
+                    time.sleep(1)
+            except KeyboardInterrupt:
+                self.stop_serving()
+        return self._web
+
+    def stop_serving(self) -> None:
+        if self._web is not None:
+            self._web.stop()
+            self._web = None
 
     def log_to(self, directory: str, rotate: float | None = 3600) -> LivePlot:
         """
@@ -718,6 +755,7 @@ class LivePlot:
             return
         self._closed = True
         self.stop_logging()
+        self.stop_serving()
         if self._recorder.is_recording:
             self._recorder.stop()
         if self._window_created:
