@@ -10,6 +10,7 @@ Usage:
     python -m live_plot.demo theme          # cycle through themes
     python -m live_plot.demo stress         # 8 series performance test
     python -m live_plot.demo stream         # 10 kHz producer thread + show()
+    python -m live_plot.demo dashboard      # 2x2 subplots, time axis, alarm
 
 Keyboard shortcuts active in all demos:
     Q/ESC=quit  P/Space=pause  S=screenshot  V=record  T=theme  R=reset
@@ -213,6 +214,47 @@ def demo_stream():
     running = False
 
 
+def demo_dashboard():
+    """2x2 subplots: time axis, thresholds, 1 kHz producer thread."""
+    import threading
+    import time
+
+    from .dashboard import subplots
+
+    dash, (temp, vib, pres, rpm) = subplots(
+        2,
+        2,
+        titles=["Temperature", "Vibration", "Pressure", "RPM"],
+        time_window=10,
+        buffer_size=20_000,
+        auto_scale=AutoScaleMode.AUTO,
+    )
+    temp.add_series("t", SeriesConfig(label="C", show_glow=False))
+    temp.add_threshold(26, "max", on_alarm=lambda s, v, th: print(f"ALARM {s}={v:.2f}"))
+    vib.add_series("x", SeriesConfig(label="x", show_glow=False))
+    vib.add_series("y", SeriesConfig(label="y", show_glow=False))
+    pres.add_series("p", SeriesConfig(label="kPa", show_glow=False))
+    rpm.add_series("r", SeriesConfig(label="rpm", show_glow=False))
+    running = True
+
+    def producer():
+        t0 = time.time()
+        while running:
+            now = time.time()
+            ts = np.linspace(now - 0.01, now, 10)  # 10 samples per 10 ms = 1 kHz
+            k = ts - t0
+            temp.push("t", 25 + 1.5 * np.sin(k / 2), t=ts)
+            vib.push("x", np.random.normal(0, 1, 10), t=ts)
+            vib.push("y", np.random.normal(0, 0.5, 10) + 3, t=ts)
+            pres.push("p", 101 + 0.3 * np.sin(k * 3) + np.random.normal(0, 0.05, 10), t=ts)
+            rpm.push("r", 1500 + 400 * np.sign(np.sin(k / 3)), t=ts)
+            time.sleep(0.01)
+
+    threading.Thread(target=producer, daemon=True).start()
+    dash.show()
+    running = False
+
+
 DEMOS = {
     "single": demo_single,
     "multi": demo_multi,
@@ -220,6 +262,7 @@ DEMOS = {
     "theme": demo_theme,
     "stress": demo_stress,
     "stream": demo_stream,
+    "dashboard": demo_dashboard,
 }
 
 

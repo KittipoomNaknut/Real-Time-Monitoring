@@ -78,13 +78,20 @@ class MouseTracker:
 # ────────────────────────────────────────────────────────────
 # CSV export
 # ────────────────────────────────────────────────────────────
-def export_csv(series_map: dict, order: list, path: str | None = None, directory: str = ".") -> str:
+def export_csv(
+    series_map: dict,
+    order: list,
+    path: str | None = None,
+    directory: str = ".",
+    labels: dict[str, str] | None = None,
+) -> str:
     """
     Write every series' buffer as tidy CSV: ``series,t,value``.
 
     ``t`` is the sample timestamp in time mode, otherwise the sample index
     (0 = oldest kept). Missing samples are written as ``nan``. Loads directly
-    with ``pandas.read_csv``. Returns the file path.
+    with ``pandas.read_csv``. ``labels`` overrides the series column per name.
+    Returns the file path.
     """
     if path is None:
         Path(directory).mkdir(parents=True, exist_ok=True)
@@ -101,7 +108,7 @@ def export_csv(series_map: dict, order: list, path: str | None = None, directory
             t = s.get_times()
             if t is None:
                 t = np.arange(len(values))
-            label = s.config.label or name
+            label = (labels or {}).get(name) or s.config.label or name
             w.writerows(zip(itertools.repeat(label), t.tolist(), values.tolist()))
     return path
 

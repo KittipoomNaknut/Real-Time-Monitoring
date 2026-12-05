@@ -298,10 +298,10 @@ class LivePlot:
             return True
 
         if action.toggle_pause:
-            self._paused = not self._paused
+            self.paused = not self.paused
 
         if action.screenshot:
-            path = save_screenshot(self._renderer.canvas, self._config.screenshot_dir)
+            path = save_screenshot(self.canvas, self._config.screenshot_dir)
             self._set_status(f"Saved: {path}", duration=2.0)
 
         if action.export_csv:
@@ -539,8 +539,11 @@ class LivePlot:
         if not self._mouse_attached and self._config.enable_mouse_tooltip:
             self._mouse_attached = self._mouse.attach(self._window_name)
 
-    def _do_render(self) -> np.ndarray:
-        """Internal render call. Must be called under lock."""
+    def _do_render(self, fps=None, mouse_pos=_MISSING, status_text=None) -> np.ndarray:
+        """Internal render call. Must be called under lock.
+
+        The overrides let a Dashboard drive a child plot with its own fps/mouse/status.
+        """
         # Clear expired status text
         if self._status_text and time.perf_counter() > self._status_clear_time:
             self._status_text = ""
@@ -548,9 +551,9 @@ class LivePlot:
         return self._renderer.render(
             series_map=self._series,
             series_order=self._series_order,
-            fps=self._timer.fps,
+            fps=self._timer.fps if fps is None else fps,
             paused=self._paused,
-            mouse_pos=self._mouse.position,
-            status_text=self._status_text,
+            mouse_pos=self._mouse.position if mouse_pos is _MISSING else mouse_pos,
+            status_text=self._status_text if status_text is None else status_text,
             alarm_color=self._thresholds[min(self._alarms)[1]].color if self._alarms else None,
         )
