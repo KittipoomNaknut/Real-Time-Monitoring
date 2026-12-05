@@ -107,6 +107,20 @@ plot.go_live()
 
 > ล้อเมาส์: Qt backend ของ OpenCV จะ zoom ภาพแบบขยาย pixel เอง (ปิดไม่ได้) จึงไม่ใช้ล้อ ให้ใช้ Z/X หรือลากขวาแทน
 
+### ต่อแหล่งข้อมูลสำเร็จรูป (UDP / Serial / MQTT)
+
+```python
+from live_plot import LivePlot, PlotConfig, sources
+
+plot = LivePlot(PlotConfig(time_window=10, stale_after=2))
+src = sources.udp(plot, port=9000)                          # datagram: "temp=21.5 hum=40"
+src = sources.serial(plot, "/dev/ttyUSB0", names=["x", "y"])  # บรรทัด: "1.2,3.4"  (pip install live-plot[serial])
+src = sources.mqtt(plot, "broker.local", "plant/#")          # payload: 21.5 หรือ {"rpm": 1500} (pip install live-plot[mqtt])
+plot.show()
+```
+
+รูปแบบข้อความ: CSV (`1.2,3.4`), key=value (`temp=21.5 hum=40`), JSON (`{"temp": 21.5}`) — series ใหม่สร้างให้อัตโนมัติ
+
 ### Export CSV
 
 ```python

@@ -13,11 +13,15 @@ dependencies = [
     "opencv-python>=4.8",
 ]
 
+[project.optional-dependencies]
+serial = ["pyserial>=3.5"]
+mqtt = ["paho-mqtt>=1.6"]
+
 [project.scripts]
 liveplot-demo = "live_plot.demo:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.6"]
+dev = ["pytest>=8", "ruff>=0.6", "pyserial>=3.5", "paho-mqtt>=1.6"]
 
 [build-system]
 requires = ["uv_build>=0.12.5,<0.13.0"]
