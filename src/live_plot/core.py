@@ -70,6 +70,9 @@ class LivePlot:
 
     def __init__(self, config: PlotConfig | None = None, *, window_name: str = "LivePlot"):
         self._config = config or PlotConfig()
+        if self._config.buffer_size is None:
+            # a time window must hold every sample it spans; index mode stays short
+            self._config.buffer_size = 100_000 if self._config.time_window else 200
         self._window_name = window_name
 
         # Apply platform fixes once

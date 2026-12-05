@@ -122,7 +122,7 @@ class PlotConfig:
     auto_scale_speed: float = 0.15  # lerp factor (0=frozen, 1=instant)
 
     # ── Data ──
-    buffer_size: int = 200
+    buffer_size: int | None = None  # samples kept; None = 200, or 100_000 with time_window
     time_window: float | None = None  # seconds; set to plot against time instead of index
     min_update_interval: float = 0  # deprecated, ignored: use push() + refresh()
 

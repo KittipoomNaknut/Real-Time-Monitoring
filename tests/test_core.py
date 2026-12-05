@@ -277,3 +277,16 @@ def test_zone_overlap_picks_most_severe(plot):
     assert plot._renderer._zone_for(80).level == "critical"
     assert plot._renderer._zone_for(60).level == "warning"
     assert plot._renderer._zone_for(float("nan")) is None
+
+
+def test_default_buffer_depends_on_mode():
+    a = LivePlot(PlotConfig())
+    b = LivePlot(PlotConfig(time_window=10))
+    c = LivePlot(PlotConfig(time_window=10, buffer_size=500))
+    assert (a._config.buffer_size, b._config.buffer_size, c._config.buffer_size) == (
+        200,
+        100_000,
+        500,
+    )
+    for p in (a, b, c):
+        p.close()
