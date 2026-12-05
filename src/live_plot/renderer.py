@@ -201,19 +201,14 @@ class Renderer:
         if n < 2:
             return
 
-        cfg = self._config
         color = series.config.color
-        y_min, y_max = self._display_y_min, self._display_y_max
-        y_range = y_max - y_min if y_max != y_min else 1.0
-
-        # Vectorized coordinate mapping
-        x_coords = np.linspace(px, px + pw, n, dtype=np.float64)
-        y_norm = np.clip((data - y_min) / y_range, 0.0, 1.0)
-
-        if cfg.invert_y:
-            y_coords = py + (1.0 - y_norm) * ph
+        # x as a fraction of the plot width; decimate when points outnumber pixels
+        if n > 2 * pw:
+            fx, data = _decimate_minmax(data, pw)
         else:
-            y_coords = py + y_norm * ph
+            fx = np.linspace(0.0, 1.0, n)
+        x_coords = px + fx * pw
+        y_coords = self._value_to_y(data, py, ph)
 
         # Split into NaN-free runs (vectorized) and draw them in one call
         valid = ~np.isnan(data)
@@ -230,8 +225,9 @@ class Renderer:
             )
 
         # Latest point dot with glow
-        if series.config.show_dot and valid[-1]:
-            pt = (int(x_coords[-1]), int(y_coords[-1]))
+        latest = series.latest
+        if series.config.show_dot and not np.isnan(latest):
+            pt = (px + pw, int(self._value_to_y(np.array([latest]), py, ph)[0]))
 
             if series.config.show_glow:
                 glow = tuple(max(0, min(255, c // 3)) for c in color)
@@ -241,6 +237,13 @@ class Renderer:
 
             cv2.circle(self._canvas, pt, series.config.dot_radius, color, -1, self._line_type)
             cv2.circle(self._canvas, pt, 2, (255, 255, 255), -1, self._line_type)
+
+    def _value_to_y(self, values: np.ndarray, py: int, ph: int) -> np.ndarray:
+        """Map data values to pixel rows (clipped to the plot area)."""
+        y_min, y_max = self._display_y_min, self._display_y_max
+        y_range = y_max - y_min if y_max != y_min else 1.0
+        y_norm = np.clip((values - y_min) / y_range, 0.0, 1.0)
+        return py + ((1.0 - y_norm) if self._config.invert_y else y_norm) * ph
 
     # ──────────────────────────────────────────────────────
     # Legend
@@ -487,3 +490,21 @@ def _format_number(val: float) -> str:
         return f"{val:.2f}"
     else:
         return f"{val:.3f}"
+
+
+def _decimate_minmax(data: np.ndarray, columns: int) -> tuple[np.ndarray, np.ndarray]:
+    """
+    Reduce ``data`` to a (min, max) pair per pixel column.
+
+    Drawing 100k points into 700 pixels wastes time and looks identical to
+    drawing each column's min and max: the envelope (spikes included) is kept.
+    Returns (x fraction 0..1, values), 2 points per column. All-NaN columns stay NaN.
+    """
+    n = len(data)
+    # first index of bin k is ceil(k*n/columns); O(columns), not O(n)
+    starts = (np.arange(columns) * n + columns - 1) // columns
+    lo = np.fmin.reduceat(data, starts)
+    hi = np.fmax.reduceat(data, starts)
+    values = np.column_stack((lo, hi)).ravel()
+    fx = np.repeat(np.arange(len(starts)) / max(len(starts) - 1, 1), 2)
+    return fx, values
