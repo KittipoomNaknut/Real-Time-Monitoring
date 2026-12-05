@@ -36,6 +36,7 @@ del _version, _PNF
 # to suppress "Could not find Qt platform plugin 'wayland'" errors.
 import os as _os
 import platform as _platform
+
 if (_platform.system() == 'Linux'
         and _os.environ.get('XDG_SESSION_TYPE', '').lower() == 'wayland'
         and 'QT_QPA_PLATFORM' not in _os.environ):
@@ -43,29 +44,36 @@ if (_platform.system() == 'Linux'
 del _os, _platform
 
 # Core class
-from .core import LivePlot
-
-# Configuration
-from .config import PlotConfig, SeriesConfig, AutoScaleMode
-
 # Colors & themes
 from .colors import (
-    Theme, DARK_THEME, LIGHT_THEME, MIDNIGHT_THEME,
-    get_theme, register_theme,
+    DARK_THEME,
+    LIGHT_THEME,
+    MIDNIGHT_THEME,
+    Theme,
+    get_theme,
+    register_theme,
 )
+
+# Configuration
+from .config import AutoScaleMode, PlotConfig, SeriesConfig
+from .core import LivePlot
 
 # Frame timing
 from .frame_timer import FrameTimer, TimingStrategy
 
-# Platform utilities
-from .platform_utils import (
-    PlatformInfo, apply_platform_fixes, cleanup_platform,
-)
-
 # Interactions
 from .interactions import (
-    MouseTracker, VideoRecorder,
-    save_screenshot, process_key,
+    MouseTracker,
+    VideoRecorder,
+    process_key,
+    save_screenshot,
+)
+
+# Platform utilities
+from .platform_utils import (
+    PlatformInfo,
+    apply_platform_fixes,
+    cleanup_platform,
 )
 
 __all__ = [

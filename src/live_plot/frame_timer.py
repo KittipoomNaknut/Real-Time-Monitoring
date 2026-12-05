@@ -33,11 +33,10 @@ from __future__ import annotations
 import time
 from collections import deque
 from enum import Enum, auto
-from typing import Optional
 
 import cv2
 
-from .platform_utils import PlatformInfo, normalize_key
+from .platform_utils import normalize_key
 
 
 class TimingStrategy(Enum):
