@@ -914,6 +914,10 @@ class Renderer:
         if self._config.auto_scale == AutoScaleMode.AUTO_EXPAND:
             new_min = min(new_min, self._target_y_min)
             new_max = max(new_max, self._target_y_max)
+        elif self._config.auto_scale == AutoScaleMode.FIXED_EXPAND:
+            # base range always shown; outliers widen it, padding only on the widened side
+            new_min = self._config.y_min if all_min >= self._config.y_min else new_min
+            new_max = self._config.y_max if all_max <= self._config.y_max else new_max
 
         new_min, new_max = _limit_range(
             new_min, new_max, self._config.y_min_span, self._config.y_floor, self._config.y_ceil

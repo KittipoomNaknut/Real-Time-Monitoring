@@ -95,6 +95,7 @@ class LivePlot:
         self._logger = None  # CsvLogger while log_to() is active
         self._log_prefix = ""  # Dashboard cells prefix "<panel>/"
         self._last_log_t: dict[str, float] = {}
+        self._frozen_base: tuple[float, float] | None = None  # y range before the A key froze it
         self._last_auto_mode = (
             self._config.auto_scale
             if self._config.auto_scale != AutoScaleMode.FIXED
@@ -716,8 +717,12 @@ class LivePlot:
             cfg, r = self._config, self._renderer
             if cfg.auto_scale == AutoScaleMode.FIXED:
                 cfg.auto_scale = self._last_auto_mode
+                if self._frozen_base is not None:  # FIXED_EXPAND: back to its base range
+                    cfg.y_min, cfg.y_max = self._frozen_base
+                    self._frozen_base = None
             else:
                 self._last_auto_mode = cfg.auto_scale
+                self._frozen_base = (cfg.y_min, cfg.y_max)
                 cfg.auto_scale = AutoScaleMode.FIXED
                 r.set_y_limits(r._display_y_min, r._display_y_max)
             r.mark_dirty()
