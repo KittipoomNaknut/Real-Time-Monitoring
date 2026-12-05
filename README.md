@@ -355,7 +355,7 @@ PlotConfig(
     auto_scale_speed=0.15,            # ความเร็ว lerp (0=หยุด, 1=ทันที)
 
     # ── Data ──
-    buffer_size=200,                  # จำนวนจุดที่เก็บ
+    buffer_size=None,                 # จำนวนจุดที่เก็บ (None = 200, หรือ 100,000 เมื่อใช้ time_window)
     time_window=None,                 # วินาที → แกน X เป็นเวลา (None = ตามลำดับ sample)
     scale=None,                       # HiDPI: None = ตรวจจากจอ / LIVEPLOT_SCALE
 
