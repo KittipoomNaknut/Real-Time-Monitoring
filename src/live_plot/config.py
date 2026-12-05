@@ -23,11 +23,11 @@ class SeriesConfig:
 
     label: str = ""
     color: tuple[int, int, int] | None = None  # None: next color of the theme palette
-    line_width: int = 2
+    line_width: int = 1
     show_dot: bool = True
-    dot_radius: int = 5
+    dot_radius: int = 3
     show_value: bool = True
-    show_glow: bool = True
+    show_glow: bool = False
 
 
 @dataclass
@@ -41,7 +41,7 @@ class Threshold:
 
     value: float
     label: str = ""
-    color: tuple[int, int, int] = (60, 60, 255)  # red (BGR)
+    color: tuple[int, int, int] = (61, 60, 220)  # status "critical" #dc3c3d (BGR)
     above: bool = True
     on_alarm: Callable[[str, float, Threshold], None] | None = None
 
@@ -71,7 +71,7 @@ class PlotConfig:
     height: int = 480
 
     # ── Margins ──
-    margin_left: int = 70
+    margin_left: int = 64
     margin_top: int = 50
     margin_right: int = 20
     margin_bottom: int = 40
@@ -91,7 +91,7 @@ class PlotConfig:
 
     # ── Grid ──
     grid_x_spacing: int = 50
-    grid_y_divisions: int = 8
+    grid_y_divisions: int = 5  # target number of round-number ticks
 
     # ── Visual ──
     title: str = ""

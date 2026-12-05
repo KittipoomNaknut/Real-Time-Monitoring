@@ -44,78 +44,81 @@ class Theme:
 # Built-in Themes
 # ────────────────────────────────────────────────────────────
 
+# Palettes: validated categorical order (CVD-safe adjacent pairs, >=3:1 on the
+# surface); chrome follows the hairline grid / secondary-ink convention.
+
 DARK_THEME = Theme(
     name="dark",
-    bg=(18, 18, 24),
-    grid_major=(45, 45, 55),
-    grid_minor=(32, 32, 40),
-    grid_center=(60, 60, 75),
-    border=(50, 50, 65),
-    axis_label=(140, 140, 160),
-    title=(200, 200, 220),
-    value_text=(180, 180, 200),
-    fps_text=(80, 80, 100),
-    legend_bg=(30, 30, 40),
-    legend_alpha=0.7,
+    bg=(25, 25, 25),  # #191919
+    grid_major=(48, 48, 48),  # hairline gridline #303030
+    grid_minor=(38, 38, 38),  # time ticks #262626
+    grid_center=(71, 71, 71),  # baseline / zero line #474747
+    border=(71, 71, 71),
+    axis_label=(156, 156, 156),  # secondary ink #9c9c9c
+    title=(239, 239, 239),  # primary ink #efefef
+    value_text=(239, 239, 239),
+    fps_text=(107, 107, 107),
+    legend_bg=(32, 32, 32),
+    legend_alpha=0.9,
     series_colors=(
-        (255, 100, 255),  # Magenta
-        (100, 255, 100),  # Green
-        (100, 200, 255),  # Cyan-blue
-        (80, 180, 255),  # Orange (BGR)
-        (100, 100, 255),  # Red
-        (255, 255, 100),  # Light cyan
-        (150, 100, 255),  # Coral
-        (255, 200, 50),  # Sky blue
+        (237, 140, 51),  # blue #338ced
+        (36, 102, 231),  # orange #e76624
+        (136, 168, 0),  # aqua #00a888
+        (5, 142, 210),  # yellow #d28e05
+        (139, 77, 226),  # magenta #e24d8b
+        (35, 172, 10),  # green #0aac23
+        (239, 135, 152),  # violet #9887ef
+        (99, 98, 235),  # red #eb6263
     ),
 )
 
 LIGHT_THEME = Theme(
     name="light",
-    bg=(245, 245, 248),
-    grid_major=(210, 210, 218),
-    grid_minor=(228, 228, 234),
-    grid_center=(180, 180, 195),
-    border=(190, 190, 200),
-    axis_label=(80, 80, 100),
-    title=(30, 30, 50),
-    value_text=(50, 50, 70),
-    fps_text=(160, 160, 175),
-    legend_bg=(235, 235, 240),
-    legend_alpha=0.85,
+    bg=(255, 255, 255),  # #ffffff
+    grid_major=(231, 231, 231),  # hairline gridline #e7e7e7
+    grid_minor=(240, 240, 240),  # time ticks #f0f0f0
+    grid_center=(194, 194, 194),  # baseline / zero line #c2c2c2
+    border=(194, 194, 194),
+    axis_label=(102, 102, 102),  # secondary ink #666666
+    title=(25, 25, 25),  # primary ink #191919
+    value_text=(25, 25, 25),
+    fps_text=(156, 156, 156),
+    legend_bg=(249, 249, 249),
+    legend_alpha=0.9,
     series_colors=(
-        (180, 50, 180),  # Dark magenta
-        (50, 180, 50),  # Dark green
-        (200, 120, 30),  # Teal (BGR)
-        (30, 130, 220),  # Orange (BGR)
-        (60, 60, 200),  # Red
-        (180, 180, 30),  # Dark cyan
-        (100, 50, 200),  # Crimson
-        (200, 150, 20),  # Blue
+        (224, 125, 37),  # blue #257de0
+        (48, 114, 244),  # orange #f47230
+        (148, 184, 0),  # aqua #00b894
+        (0, 166, 242),  # yellow #f2a600
+        (172, 127, 238),  # magenta #ee7fac
+        (23, 138, 0),  # green #008a17
+        (226, 76, 106),  # violet #6a4ce2
+        (71, 70, 236),  # red #ec4647
     ),
 )
 
 MIDNIGHT_THEME = Theme(
     name="midnight",
-    bg=(12, 8, 4),
-    grid_major=(35, 30, 25),
-    grid_minor=(24, 20, 16),
-    grid_center=(55, 45, 35),
-    border=(45, 38, 30),
-    axis_label=(120, 130, 140),
-    title=(180, 195, 210),
-    value_text=(160, 170, 185),
-    fps_text=(70, 75, 85),
-    legend_bg=(22, 18, 12),
-    legend_alpha=0.75,
+    bg=(42, 23, 15),  # #0f172a
+    grid_major=(59, 41, 30),  # hairline gridline #1e293b
+    grid_minor=(58, 34, 24),  # time ticks #18223a
+    grid_center=(85, 65, 51),  # baseline / zero line #334155
+    border=(85, 65, 51),
+    axis_label=(184, 163, 148),  # secondary ink #94a3b8
+    title=(252, 250, 248),  # primary ink #f8fafc
+    value_text=(252, 250, 248),
+    fps_text=(105, 85, 71),
+    legend_bg=(51, 28, 19),
+    legend_alpha=0.9,
     series_colors=(
-        (255, 180, 80),  # Warm cyan
-        (100, 255, 180),  # Mint
-        (180, 120, 255),  # Lavender
-        (80, 200, 255),  # Amber
-        (120, 100, 255),  # Salmon
-        (255, 220, 100),  # Ice blue
-        (100, 255, 255),  # Yellow
-        (255, 150, 150),  # Light blue
+        (237, 140, 51),  # blue #338ced
+        (36, 102, 231),  # orange #e76624
+        (136, 168, 0),  # aqua #00a888
+        (5, 142, 210),  # yellow #d28e05
+        (139, 77, 226),  # magenta #e24d8b
+        (35, 172, 10),  # green #0aac23
+        (239, 135, 152),  # violet #9887ef
+        (99, 98, 235),  # red #eb6263
     ),
 )
 
