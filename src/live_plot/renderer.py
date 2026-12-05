@@ -65,6 +65,7 @@ class Renderer:
         self._target_y_max = config.y_max
         self._thresholds: list = []
         self._zones: list = []
+        self._stale: dict[str, float] = {}
 
     @property
     def canvas(self) -> np.ndarray:
@@ -134,10 +135,13 @@ class Renderer:
         mouse_pos: tuple[int, int] | None = None,
         status_text: str = "",
         alarm_color: tuple[int, int, int] | None = None,
+        stale: dict[str, float] | None = None,
     ) -> np.ndarray:
         """Full render pipeline. Returns canvas (H×W×3 uint8 BGR)."""
 
         cfg = self._config
+
+        self._stale = stale or {}
 
         # 0. What's on screen: (x fraction 0..1, values) per series
         views = self._visible(series_map, series_order)
@@ -162,7 +166,7 @@ class Renderer:
 
         # 5. Draw series
         for name, (fx, data) in views.items():
-            self._draw_series(series_map[name], fx, data, px, py, pw, ph)
+            self._draw_series(series_map[name], fx, data, px, py, pw, ph, dim=name in self._stale)
 
         # 6. Header: legend + current values in one row above the plot
         self._draw_header(series_map, series_order, px, py - self._u(12), px + pw)
@@ -331,9 +335,21 @@ class Renderer:
     # Series drawing
     # ──────────────────────────────────────────────────────
     def _draw_series(
-        self, series: Series, fx: np.ndarray, data: np.ndarray, px: int, py: int, pw: int, ph: int
+        self,
+        series: Series,
+        fx: np.ndarray,
+        data: np.ndarray,
+        px: int,
+        py: int,
+        pw: int,
+        ph: int,
+        dim: bool = False,
     ) -> None:
         color = series.config.color
+        if dim:  # stale: fade toward the surface so old data doesn't pass for live
+            color = tuple(
+                c * 2 // 5 + b * 3 // 5 for c, b in zip(color, self._theme.bg, strict=True)
+            )
         x_last = px + int(fx[-1] * pw)
         # More points than pixels: a translucent min/max band (envelope, spikes kept)
         # with a thin per-column mean line instead of a solid block of zig-zags
@@ -441,6 +457,11 @@ class Renderer:
             vw = cv2.getTextSize(value, font, self._f_value, 1)[0][0] if value else 0
             zone = self._zone_for(s.latest)
             tag = (zone.label or zone.level).upper() if zone else ""
+            tag_color = zone.color if zone else None
+            if name in self._stale:  # stale outranks zones: the value is old
+                # neutral ink + hollow dot: "absent", never mistaken for a series color
+                tag = f"NO DATA {_format_age(self._stale[name])}"
+                tag_color = t.axis_label
             tw = cv2.getTextSize(tag, font, self._f_label, 1)[0][0] if tag else 0
             width = u(14) + lw + (u(6) if label and value else 0) + vw + (u(18) + tw if tag else 0)
             if x + width > right:
@@ -467,7 +488,7 @@ class Renderer:
                     (cx, baseline),
                     font,
                     self._f_value,
-                    t.value_text,
+                    t.axis_label if name in self._stale else t.value_text,
                     1,
                     cv2.LINE_AA,
                 )
@@ -477,8 +498,8 @@ class Renderer:
                     self._canvas,
                     (cx + u(10), baseline - u(4)),
                     u(3),
-                    zone.color,
-                    -1,
+                    tag_color,
+                    1 if name in self._stale else -1,
                     self._line_type,
                 )
                 cv2.putText(
@@ -487,7 +508,7 @@ class Renderer:
                     (cx + u(17), baseline),
                     font,
                     self._f_label,
-                    zone.color,
+                    tag_color,
                     1,
                     cv2.LINE_AA,
                 )
@@ -750,6 +771,15 @@ def _nice_step(raw: float) -> float:
         if raw <= m * mag:
             return float(m * mag)
     return float(10 * mag)
+
+
+def _format_age(sec: float) -> str:
+    """Whole seconds/minutes for a 'no data for ...' tag."""
+    if sec < 60:
+        return f"{int(sec)}s"
+    if sec < 3600:
+        return f"{int(sec // 60)}m"
+    return f"{int(sec // 3600)}h"
 
 
 def _format_seconds(sec: float) -> str:

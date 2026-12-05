@@ -348,3 +348,57 @@ def test_threshold_rejects_negative():
 
     with pytest.raises(ValueError):
         Threshold(1, hysteresis=-1)
+
+
+def test_stale_detection_and_recovery(monkeypatch):
+    import live_plot.core as core_mod
+
+    clock = [1000.0]
+    monkeypatch.setattr(core_mod.time, "monotonic", lambda: clock[0])
+    p = LivePlot(PlotConfig(stale_after=2.0, width=320, height=240))
+    events = []
+    p.on_stale = lambda s, age: events.append(("stale", s, round(age)))
+    p.on_recover = lambda s: events.append(("ok", s))
+    p.add_series("a").add_series("b")
+    p.push("a", 1).push("b", 1)
+    p.update_all({})
+    assert events == []
+    clock[0] += 1.5
+    p.push("b", 2)  # b keeps talking, a goes silent
+    clock[0] += 1.0
+    p.update_all({})
+    assert events == [("stale", "a", 2)]
+    assert p._renderer._stale.keys() == {"a"}
+    p.update_all({})  # still stale: no repeat
+    assert len(events) == 1
+    p.push("a", 3)
+    p.update_all({})
+    assert events[-1] == ("ok", "a")
+    assert p._renderer._stale == {}
+    p.close()
+
+
+def test_stale_off_by_default_and_ignored_when_paused(monkeypatch):
+    import live_plot.core as core_mod
+
+    clock = [0.0]
+    monkeypatch.setattr(core_mod.time, "monotonic", lambda: clock[0])
+    p = LivePlot(PlotConfig(width=320, height=240))
+    p.push(1.0)
+    clock[0] += 100
+    p.update_all({})
+    assert p._renderer._stale == {}
+    p.close()
+    q = LivePlot(PlotConfig(stale_after=1, width=320, height=240))
+    q.push(1.0)
+    q.paused = True
+    clock[0] += 100
+    q.update_all({})
+    assert q._renderer._stale == {}
+    q.close()
+
+
+def test_stale_header_tag_drawn():
+    from live_plot.renderer import _format_age
+
+    assert (_format_age(5.9), _format_age(125), _format_age(7300)) == ("5s", "2m", "2h")

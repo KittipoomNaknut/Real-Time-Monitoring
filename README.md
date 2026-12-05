@@ -64,6 +64,18 @@ plot.add_threshold(80, "max", hysteresis=2, delay=3, on_alarm=alert, on_clear=re
 
 เช็คทุก sample ตอนรับข้อมูล (spike ระหว่างเฟรมก็จับได้), callback เรียกครั้งเดียวตอนเข้าสู่ alarm, ขอบกราฟเปลี่ยนเป็นสีของ threshold
 
+### Zone สี และตรวจจับสัญญาณหาย
+
+```python
+plot.add_zone(None, 20, "critical", "low")       # good / warning / serious / critical
+plot.add_zone(80, 100, "warning")
+plot.add_zone(100, None, "critical", "redline")  # header ขึ้น ● REDLINE เมื่อค่าอยู่ในโซน
+
+plot = LivePlot(PlotConfig(stale_after=2.0))     # เงียบเกิน 2 วินาที → เส้นจาง + ○ NO DATA 3s
+plot.on_stale = lambda series, age: print("lost", series)
+plot.on_recover = lambda series: print("back", series)
+```
+
 ### Export CSV
 
 ```python
