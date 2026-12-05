@@ -402,7 +402,8 @@ PlotConfig(
     title="",                         # ข้อความ title
     theme="dark",                     # "dark" / "light" / "midnight"
     show_fps=True,
-    show_legend=True,                 # แสดงเมื่อมี >1 series
+    show_legend=True,
+    show_stats=False,                 # การ์ดสถิติของข้อมูลที่เห็น (ปุ่ม I)                 # แสดงเมื่อมี >1 series
     show_zero_line=True,              # เส้น y=0
     show_shortcuts_hint=True,         # แสดง [S]ave [P]ause ด้านล่าง
     antialiased=True,
@@ -567,6 +568,7 @@ plot.set_theme("cyberpunk")
 | **E** | Export ข้อมูลทุก series เป็น CSV |
 | **A** | สลับ Y auto-scale ↔ ค้างช่วงที่เห็นอยู่ |
 | **M** | ปักหมุด event (M1, M2, ...) ที่ sample ล่าสุด |
+| **I** | แสดง/ซ่อน การ์ดสถิติ min / avg / max / sd ของช่วงที่เห็น |
 | **+** / **-** | เพิ่ม/ลด target FPS ทีละ 10 |
 
 ปิด keyboard shortcuts:

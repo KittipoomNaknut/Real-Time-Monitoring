@@ -151,6 +151,7 @@ class PlotConfig:
     theme: str = "dark"  # "dark", "light", "midnight", or custom
     show_fps: bool = True
     show_legend: bool = True
+    show_stats: bool = False  # min/avg/max/σ card for the visible data (I key toggles)
     show_zero_line: bool = True
     show_shortcuts_hint: bool = True  # show keyboard shortcut hints
     antialiased: bool = True

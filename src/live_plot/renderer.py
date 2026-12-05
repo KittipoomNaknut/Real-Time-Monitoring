@@ -175,6 +175,10 @@ class Renderer:
         if self.markers:
             self._draw_markers(series_map, px, py, pw, ph)
 
+        # 5c. Stats card (visible data only)
+        if cfg.show_stats and views:
+            self._draw_stats(series_map, views, px, py, pw)
+
         # 6. Header: legend + current values in one row above the plot
         self._draw_header(series_map, series_order, px, py - self._u(12), px + pw)
 
@@ -445,6 +449,66 @@ class Renderer:
             )
             cv2.putText(self._canvas, label, (lx, ly), font, fs, t.title, 1, cv2.LINE_AA)
 
+    def _draw_stats(self, series_map: dict, views: dict, px: int, py: int, pw: int) -> None:
+        """Top-right card: per series min / avg / max / sigma of what is on screen."""
+        t, u, font, fs = self._theme, self._u, cv2.FONT_HERSHEY_SIMPLEX, self._f_label
+        rows = []
+        for name, (_, data) in views.items():
+            valid = data[~np.isnan(data)]
+            if valid.size == 0:
+                continue
+            s = series_map[name]
+            nums = (valid.min(), valid.mean(), valid.max(), valid.std())
+            # one precision per row, from its largest magnitude, so columns line up
+            big = max(abs(nums[0]), abs(nums[2]))
+            dec = 0 if big >= 1000 else 1 if big >= 10 else 2 if big >= 1 else 3
+            rows.append((s.config.color, s.config.label or name, [f"{x:,.{dec}f}" for x in nums]))
+        if not rows:
+            return
+        head = ["min", "avg", "max", "sd"]  # Hershey fonts have no sigma glyph
+        text_w = lambda txt: cv2.getTextSize(txt, font, fs, 1)[0][0]  # noqa: E731
+        name_w = max(text_w(r[1]) for r in rows)
+        col_w = [max(text_w(head[i]), *(text_w(r[2][i]) for r in rows)) for i in range(4)]
+        pad, gap, line_h = u(8), u(12), u(17)
+        w = pad * 2 + u(14) + name_w + sum(col_w) + gap * 4
+        h = pad * 2 + line_h * (len(rows) + 1) - u(4)
+        x0, y0 = px + pw - w - u(6), py + u(6)
+        cv2.rectangle(self._canvas, (x0, y0), (x0 + w, y0 + h), t.legend_bg, -1)
+        cv2.rectangle(self._canvas, (x0, y0), (x0 + w, y0 + h), t.grid_center, 1)
+        ty = y0 + pad + u(10)
+        cx = x0 + pad + u(14) + name_w + gap
+        for i, label in enumerate(head):  # right-aligned column titles
+            cv2.putText(
+                self._canvas,
+                label,
+                (cx + col_w[i] - text_w(label), ty),
+                font,
+                fs,
+                t.axis_label,
+                1,
+                cv2.LINE_AA,
+            )
+            cx += col_w[i] + gap
+        for color, name, nums in rows:
+            ty += line_h
+            cv2.rectangle(self._canvas, (x0 + pad, ty - u(8)), (x0 + pad + u(8), ty), color, -1)
+            cv2.putText(
+                self._canvas, name, (x0 + pad + u(14), ty), font, fs, t.axis_label, 1, cv2.LINE_AA
+            )
+            cx = x0 + pad + u(14) + name_w + gap
+            for i, num in enumerate(nums):
+                cv2.putText(
+                    self._canvas,
+                    num,
+                    (cx + col_w[i] - text_w(num), ty),
+                    font,
+                    fs,
+                    t.value_text,
+                    1,
+                    cv2.LINE_AA,
+                )
+                cx += col_w[i] + gap
+
     def _zone_for(self, v: float):
         """Most severe non-good zone containing v, or None."""
         if np.isnan(v):
@@ -681,7 +745,7 @@ class Renderer:
 
         # Left side: hints
         if cfg.show_shortcuts_hint:
-            hint = "[S]ave [E]xport [A]uto-Y [M]ark [P]ause [R]eset [Q]uit"
+            hint = "[S]ave [E]xport [A]uto-Y [M]ark [I]nfo [P]ause [R]eset [Q]uit"
             cv2.putText(
                 self._canvas, hint, (u(8), y), font, 0.33 * self._s, t.fps_text, 1, cv2.LINE_AA
             )

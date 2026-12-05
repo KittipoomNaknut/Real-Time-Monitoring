@@ -335,6 +335,9 @@ class LivePlot:
             frozen = mode == AutoScaleMode.FIXED
             self._set_status("Y: frozen" if frozen else "Y: auto", duration=1.5)
 
+        if action.toggle_stats:
+            self.show_stats = not self.show_stats
+
         if action.mark:
             self._mark_count += 1
             self.mark(f"M{self._mark_count}")
@@ -565,6 +568,14 @@ class LivePlot:
     def clear_markers(self) -> None:
         with self._lock:
             self._renderer.markers.clear()
+
+    @property
+    def show_stats(self) -> bool:
+        return self._config.show_stats
+
+    @show_stats.setter
+    def show_stats(self, on: bool) -> None:
+        self._config.show_stats = on
 
     def toggle_auto_scale(self) -> AutoScaleMode:
         """Switch between auto-scale and fixed (freezing the range now on screen)."""
