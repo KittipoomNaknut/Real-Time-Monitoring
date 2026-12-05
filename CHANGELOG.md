@@ -1,5 +1,38 @@
 # Changelog
 
+## [4.1.0] — 2026-12-06
+
+### Added
+- **Status zones**: `add_zone(lo, hi, level, label)` shades value ranges (good / warning /
+  serious / critical); the header shows a dot + word tag while the latest value is in a zone.
+- **Alarm hysteresis, delay and `on_clear`** on `add_threshold()`; evaluated on every sample.
+- **Stale-data detection**: `PlotConfig(stale_after=…)`, `on_stale` / `on_recover`, "NO DATA" tag.
+- **Y-range control**: `y_min_span`, `y_floor`, `y_ceil`; **A** key freezes / resumes auto-scale.
+- **Event markers**: `mark(label, t)`, **M** key.
+- **Continuous logging**: `log_to(directory, rotate)` / `stop_logging()` — every sample plus an
+  events file (alarm, clear, stale, recover, marker) written on a background thread.
+- **Stats card**: min / avg / max / sd of the visible data (`show_stats`, **I** key).
+- **History view**: left-drag pans, right-drag zooms to a range, **Z** / **X** zoom, **L** or
+  double-click returns to live; `pan_x()`, `zoom_x()`, `go_live()`; wall-clock ticks.
+- **Data sources**: `sources.udp()`, `sources.serial()` (`live-plot[serial]`), `sources.mqtt()`
+  (`live-plot[mqtt]`); CSV, key=value, JSON and bare-number messages; `parse_line()`.
+- **Web streaming**: `serve(port, host, fps, quality, block)` — MJPEG over stdlib HTTP, headless capable.
+- README rewritten (full API reference, images), `docs/ARCHITECTURE.md`, `docs/make_images.py`.
+
+### Changed
+- Minimal, professional look: thin lines, validated palettes, quieter chrome, title top-left,
+  header row with values, round-number Y ticks.
+- Dense data renders as a translucent min/max band with a mean line.
+- HiDPI: renders at the real display scale (`PlotConfig.scale`, `LIVEPLOT_SCALE`), Qt toolbar hidden.
+- `buffer_size=None` defaults to 100,000 samples when `time_window` is set (200 otherwise).
+
+### Fixed
+- Blurry window on scaled displays (Qt upscaled the image).
+- Tooltip showed edge values where a series had no data.
+- Mouse callback raised `AttributeError` on every click with OpenCV builds lacking
+  `EVENT_MOUSELEAVE`.
+- Numbers near zero were shown as `-0.000`.
+
 ## [4.0.0] — 2026-12-06
 
 ### Added
