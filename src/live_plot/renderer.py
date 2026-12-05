@@ -905,14 +905,9 @@ class Renderer:
 def _format_number(val: float) -> str:
     """Smart number formatting for labels."""
     av = abs(val)
-    if av >= 1000:
-        return f"{val:.0f}"
-    elif av >= 10:
-        return f"{val:.1f}"
-    elif av >= 1:
-        return f"{val:.2f}"
-    else:
-        return f"{val:.3f}"
+    digits = 0 if av >= 1000 else 1 if av >= 10 else 2 if av >= 1 else 3
+    text = f"{val:.{digits}f}"
+    return text[1:] if text.startswith("-") and not text.strip("-0.") else text  # no "-0.000"
 
 
 def _decimate_band(

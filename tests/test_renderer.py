@@ -213,3 +213,13 @@ def test_min_span_stops_zooming_into_noise():
     r.render(m, o)
     assert r._display_y_max - r._display_y_min >= 10
     assert abs((r._display_y_max + r._display_y_min) / 2 - 20) < 0.5
+
+
+def test_format_number_has_no_negative_zero():
+    from live_plot.renderer import _format_number
+
+    assert _format_number(-4.9e-16) == "0.000"
+    assert _format_number(-0.0004) == "0.000"
+    assert _format_number(-0.5) == "-0.500"
+    assert _format_number(-12.34) == "-12.3"
+    assert _format_number(1234.5) == "1234"
