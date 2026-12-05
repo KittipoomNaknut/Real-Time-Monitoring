@@ -84,6 +84,11 @@ class LivePlot:
         self._alarms: set[tuple[str, int]] = set()  # (series, threshold index) in alarm
         # per (series, threshold): (in breach, breach start time, alarm raised)
         self._alarm_state: dict[tuple[str, int], tuple[bool, float, bool]] = {}
+        # stale-data watch: monotonic time of each series' last sample
+        self._last_data: dict[str, float] = {}
+        self._stale_names: set[str] = set()
+        self.on_stale = None  # callback(series_name, seconds_without_data)
+        self.on_recover = None  # callback(series_name)
 
         # Series storage
         self._series: dict[str, Series] = {}
@@ -538,6 +543,7 @@ class LivePlot:
             series.push(value, t)
         else:
             series.extend(value, t)
+        self._last_data[name] = time.monotonic()
         if self._thresholds:
             self._check_alarms(name, value, t)
 
@@ -582,6 +588,26 @@ class LivePlot:
                     if th.on_clear is not None:
                         th.on_clear(name, float(v[k]), th)
             self._alarm_state[key] = (bool(breach[-1]), float(start_t[-1]), bool(active[-1]))
+
+    def _check_stale(self) -> dict[str, float] | None:
+        """Series silent for longer than stale_after -> {name: seconds}. Fires callbacks."""
+        limit = self._config.stale_after
+        if not limit or self._paused:
+            return None
+        now = time.monotonic()
+        stale = {}
+        for name in self._series_order:
+            age = now - self._last_data.setdefault(name, now)  # clock starts at creation
+            if age > limit:
+                stale[name] = age
+        for name in stale.keys() - self._stale_names:
+            if self.on_stale is not None:
+                self.on_stale(name, stale[name])
+        for name in self._stale_names - stale.keys():
+            if self.on_recover is not None and name in self._series:
+                self.on_recover(name)
+        self._stale_names = set(stale)
+        return stale
 
     def _new_series(self, cfg: SeriesConfig) -> Series:
         return Series(cfg, self._config.buffer_size, track_time=bool(self._config.time_window))
@@ -630,6 +656,7 @@ class LivePlot:
             self._status_text = ""
 
         return self._renderer.render(
+            stale=self._check_stale(),
             series_map=self._series,
             series_order=self._series_order,
             fps=self._timer.fps if fps is None else fps,

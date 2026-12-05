@@ -135,6 +135,7 @@ class PlotConfig:
 
     # ── Data ──
     buffer_size: int | None = None  # samples kept; None = 200, or 100_000 with time_window
+    stale_after: float | None = None  # seconds without data -> "NO DATA" (None = off)
     time_window: float | None = None  # seconds; set to plot against time instead of index
     min_update_interval: float = 0  # deprecated, ignored: use push() + refresh()
 
