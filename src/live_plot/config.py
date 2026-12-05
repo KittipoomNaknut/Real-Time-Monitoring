@@ -111,6 +111,9 @@ class PlotConfig:
     # ── Frame rate ──
     target_fps: int = 60  # 0 = unlimited
 
+    # ── Display ──
+    scale: float | None = None  # HiDPI render scale; None = LIVEPLOT_SCALE env or detected
+
     # ── Computed properties ──
     @property
     def plot_x(self) -> int:

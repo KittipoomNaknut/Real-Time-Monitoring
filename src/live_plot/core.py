@@ -31,6 +31,7 @@ from .interactions import (
 from .platform_utils import (
     apply_platform_fixes,
     cleanup_platform,
+    display_scale,
     normalize_key,
 )
 from .renderer import Renderer
@@ -84,15 +85,16 @@ class LivePlot:
         self._series_order: list[str] = []
 
         # Sub-systems
-        self._renderer = Renderer(self._config)
+        self._renderer = Renderer(self._config, scale=self._config.scale or display_scale())
         self._timer = FrameTimer(
             target_fps=self._config.target_fps,
             strategy=TimingStrategy.ADAPTIVE,
         )
         self._mouse = MouseTracker()
+        canvas_h, canvas_w = self._renderer.canvas.shape[:2]  # physical px
         self._recorder = VideoRecorder(
-            self._config.width,
-            self._config.height,
+            canvas_w,
+            canvas_h,
             fps=min(30.0, float(self._config.target_fps or 30)),
             directory=self._config.screenshot_dir,
         )
@@ -532,7 +534,8 @@ class LivePlot:
 
     def _ensure_window(self) -> None:
         if not self._window_created:
-            cv2.namedWindow(self._window_name, cv2.WINDOW_AUTOSIZE)
+            # GUI_NORMAL: no Qt toolbar/status bar, no Ctrl+wheel zoom blurring the plot
+            cv2.namedWindow(self._window_name, cv2.WINDOW_AUTOSIZE | cv2.WINDOW_GUI_NORMAL)
             # Qt backend (especially on Wayland/Linux) needs at least one
             # event loop iteration before the window handle becomes valid.
             # Without this, setMouseCallback crashes with "NULL window handler".

@@ -357,6 +357,7 @@ PlotConfig(
     # ── Data ──
     buffer_size=200,                  # จำนวนจุดที่เก็บ
     time_window=None,                 # วินาที → แกน X เป็นเวลา (None = ตามลำดับ sample)
+    scale=None,                       # HiDPI: None = ตรวจจากจอ / LIVEPLOT_SCALE
 
     # ── Grid ──
     grid_x_spacing=50,                # pixels ระหว่างเส้น grid แนวตั้ง
@@ -742,6 +743,15 @@ v3 เพิ่ม `step()`, `step_all()`, theme system, interactions เข้�
 ---
 
 ## 12. Troubleshooting & FAQ
+
+### กราฟเบลอบนจอ HiDPI (scale 125–200%)
+
+v4.1 ตรวจ scale ของจอให้อัตโนมัติ (Linux: `Xft.dpi`, Windows: system DPI) แล้ว render ที่ความละเอียดจริง
+และสั่ง Qt ไม่ให้ขยายภาพซ้ำ (`QT_FONT_DPI=96`) ถ้ายังไม่พอดี กำหนดเองได้:
+
+```bash
+LIVEPLOT_SCALE=1.5 python my_app.py        # หรือ PlotConfig(scale=1.5)
+```
 
 ### Q: หน้าต่างไม่ขึ้น / ค้าง
 

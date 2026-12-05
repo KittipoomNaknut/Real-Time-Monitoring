@@ -85,3 +85,16 @@ def test_cell_size_overrides_config():
     p = dash.add_plot(0, 0, PlotConfig(width=999, height=999))
     assert p.canvas.shape == (100, 300, 3)
     dash.close()
+
+
+def test_dashboard_hidpi(monkeypatch):
+    monkeypatch.setenv("LIVEPLOT_SCALE", "1.5")
+    dash, plots = subplots(2, 3, cell_size=(201, 101))
+    cw, ch = round(201 * 1.5), round(101 * 1.5)
+    assert dash.canvas.shape == (2 * ch, 3 * cw, 3)
+    assert plots[0].canvas.shape == (ch, cw, 3)
+    plots[5].push(1.0)
+    img = dash.update_all({})
+    np.testing.assert_array_equal(img[ch:, 2 * cw :], plots[5].canvas)
+    assert dash._recorder._width == 3 * cw
+    dash.close()

@@ -26,20 +26,36 @@ from .series import Series
 TITLE_SCALE = 0.5  # Hershey simplex: ~13 px cap height
 LABEL_SCALE = 0.36  # axis ticks, legend, tooltip
 VALUE_SCALE = 0.42  # current values in the header
+BAND_ALPHA = 0.28  # opacity of the min/max band for dense series
 
 
 class Renderer:
     """Stateful renderer with background caching."""
 
-    def __init__(self, config: PlotConfig, theme: Theme | None = None):
+    def __init__(self, config: PlotConfig, theme: Theme | None = None, scale: float = 1.0):
         self._config = config
         self._theme = theme or get_theme(config.theme)
         self._line_type = cv2.LINE_AA if config.antialiased else cv2.LINE_8
 
+        # HiDPI: config sizes are logical px; draw at scale x physical px
+        self._s = s = float(scale)
+        self._W, self._H = round(config.width * s), round(config.height * s)
+        self._geom = (
+            round(config.plot_x * s),
+            round(config.plot_y * s),
+            round(config.plot_w * s),
+            round(config.plot_h * s),
+        )
+        self._f_title, self._f_label, self._f_value = (
+            TITLE_SCALE * s,
+            LABEL_SCALE * s,
+            VALUE_SCALE * s,
+        )
+
         # Buffers
         self._bg_cache: np.ndarray | None = None
         self._bg_dirty = True
-        self._canvas = np.zeros((config.height, config.width, 3), dtype=np.uint8)
+        self._canvas = np.zeros((self._H, self._W, 3), dtype=np.uint8)
 
         # Y-axis state
         self._display_y_min = config.y_min
@@ -51,6 +67,18 @@ class Renderer:
     @property
     def canvas(self) -> np.ndarray:
         return self._canvas
+
+    @property
+    def scale(self) -> float:
+        return self._s
+
+    def _u(self, v: float) -> int:
+        """Logical px -> physical px."""
+        return int(round(v * self._s))
+
+    def _thin(self, logical_width: float) -> int:
+        """Stroke width in physical px, rounded down so lines stay fine (1.5x -> 1)."""
+        return max(1, int(round(logical_width * self._s - 0.25)))
 
     @property
     def theme(self) -> Theme:
@@ -119,15 +147,14 @@ class Renderer:
         # 4. Blit background
         np.copyto(self._canvas, self._bg_cache)
 
-        px, py = cfg.plot_x, cfg.plot_y
-        pw, ph = cfg.plot_w, cfg.plot_h
+        px, py, pw, ph = self._geom
 
         # 5. Draw series
         for name, (fx, data) in views.items():
             self._draw_series(series_map[name], fx, data, px, py, pw, ph)
 
         # 6. Header: legend + current values in one row above the plot
-        self._draw_header(series_map, series_order, px, py - 12, px + pw)
+        self._draw_header(series_map, series_order, px, py - self._u(12), px + pw)
 
         # 8. Mouse tooltip
         if cfg.enable_mouse_tooltip and mouse_pos is not None:
@@ -135,7 +162,9 @@ class Renderer:
 
         # 8b. Alarm: frame the plot in the breached threshold's color
         if alarm_color is not None:
-            cv2.rectangle(self._canvas, (px, py), (px + pw, py + ph), alarm_color, 2, cv2.LINE_8)
+            cv2.rectangle(
+                self._canvas, (px, py), (px + pw, py + ph), alarm_color, self._u(2), cv2.LINE_8
+            )
 
         # 9. FPS + status bar
         self._draw_status_bar(fps, paused, status_text)
@@ -179,11 +208,11 @@ class Renderer:
     def _rebuild_background(self) -> None:
         cfg = self._config
         t = self._theme
-        bg = np.zeros((cfg.height, cfg.width, 3), dtype=np.uint8)
+        bg = np.zeros((self._H, self._W, 3), dtype=np.uint8)
+        u = self._u
         bg[:] = t.bg
 
-        px, py = cfg.plot_x, cfg.plot_y
-        pw, ph = cfg.plot_w, cfg.plot_h
+        px, py, pw, ph = self._geom
         y_min, y_max = self._display_y_min, self._display_y_max
 
         font = cv2.FONT_HERSHEY_SIMPLEX
@@ -196,10 +225,17 @@ class Renderer:
                 x = px + int(round(pw * (1 - k * step / cfg.time_window)))
                 cv2.line(bg, (x, py), (x, py + ph), t.grid_minor, 1, cv2.LINE_8)
                 label = "now" if k == 0 else f"-{_format_seconds(k * step)}"
-                tw = cv2.getTextSize(label, font, LABEL_SCALE, 1)[0][0]
+                tw = cv2.getTextSize(label, font, self._f_label, 1)[0][0]
                 tx = min(max(x - tw // 2, px), px + pw - tw)
                 cv2.putText(
-                    bg, label, (tx, py + ph + 16), font, LABEL_SCALE, t.axis_label, 1, cv2.LINE_AA
+                    bg,
+                    label,
+                    (tx, py + ph + u(16)),
+                    font,
+                    self._f_label,
+                    t.axis_label,
+                    1,
+                    cv2.LINE_AA,
                 )
                 k += 1
 
@@ -209,9 +245,16 @@ class Renderer:
             if y_abs < py or y_abs > py + ph:
                 continue
             cv2.line(bg, (px, y_abs), (px + pw, y_abs), t.grid_major, 1, cv2.LINE_8)
-            tw = cv2.getTextSize(label, font, LABEL_SCALE, 1)[0][0]
+            tw = cv2.getTextSize(label, font, self._f_label, 1)[0][0]
             cv2.putText(
-                bg, label, (px - tw - 8, y_abs + 4), font, LABEL_SCALE, t.axis_label, 1, cv2.LINE_AA
+                bg,
+                label,
+                (px - tw - u(8), y_abs + u(4)),
+                font,
+                self._f_label,
+                t.axis_label,
+                1,
+                cv2.LINE_AA,
             )
 
         # Zero line
@@ -227,24 +270,24 @@ class Renderer:
             if not (y_min <= th.value <= y_max):
                 continue
             ty = int(self._value_to_y(np.array([th.value]), py, ph)[0])
-            for x in range(px, px + pw, 10):
-                cv2.line(bg, (x, ty), (min(x + 5, px + pw), ty), th.color, 1, cv2.LINE_8)
+            for x in range(px, px + pw, u(10)):
+                cv2.line(bg, (x, ty), (min(x + u(5), px + pw), ty), th.color, 1, cv2.LINE_8)
             text = f"{th.label} {_format_number(th.value)}".strip()
-            tw = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.35, 1)[0][0]
+            tw = cv2.getTextSize(text, font, self._f_label, 1)[0][0]
             cv2.putText(
                 bg,
                 text,
-                (px + pw - tw - 4, ty - 4),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.35,
+                (px + pw - tw - u(4), ty - u(5)),
+                font,
+                self._f_label,
                 th.color,
                 1,
-                self._line_type,
+                cv2.LINE_AA,
             )
 
         # Title, top-left
         if cfg.title:
-            cv2.putText(bg, cfg.title, (px, 22), font, TITLE_SCALE, t.title, 1, cv2.LINE_AA)
+            cv2.putText(bg, cfg.title, (px, u(22)), font, self._f_title, t.title, 1, cv2.LINE_AA)
 
         self._bg_cache = bg
 
@@ -255,9 +298,15 @@ class Renderer:
         self, series: Series, fx: np.ndarray, data: np.ndarray, px: int, py: int, pw: int, ph: int
     ) -> None:
         color = series.config.color
-        # decimate when points outnumber pixels
+        x_last = px + int(fx[-1] * pw)
+        # More points than pixels: a translucent min/max band (envelope, spikes kept)
+        # with a thin per-column mean line instead of a solid block of zig-zags
         if len(data) > 2 * pw:
-            fx, data = _decimate_minmax(fx, data, pw)
+            xc, lo, hi, data = _decimate_band(fx, data, pw)
+            fx = xc
+            self._fill_band(
+                px + xc * pw, self._value_to_y(lo, py, ph), self._value_to_y(hi, py, ph), color
+            )
         x_coords = px + fx * pw
         y_coords = self._value_to_y(data, py, ph)
 
@@ -272,24 +321,47 @@ class Renderer:
             segments = [points[r] for r in runs if len(r) >= 2]
         if segments:
             cv2.polylines(
-                self._canvas, segments, False, color, series.config.line_width, self._line_type
+                self._canvas,
+                segments,
+                False,
+                color,
+                self._thin(series.config.line_width),
+                self._line_type,
             )
 
         # Latest point dot with glow
         latest = series.latest
         if series.config.show_dot and not np.isnan(latest):
-            x_last = px + int(fx[-1] * pw)
             pt = (x_last, int(self._value_to_y(np.array([latest]), py, ph)[0]))
 
-            rad = series.config.dot_radius
+            rad = self._u(series.config.dot_radius)
             if series.config.show_glow:
                 glow = tuple(
                     c // 4 + b * 3 // 4 for c, b in zip(color, self._theme.bg, strict=True)
                 )
-                cv2.circle(self._canvas, pt, rad + 5, glow, -1, self._line_type)
+                cv2.circle(self._canvas, pt, rad + self._u(5), glow, -1, self._line_type)
             # 2px ring in the surface color separates the marker from the line
-            cv2.circle(self._canvas, pt, rad + 2, self._theme.bg, -1, self._line_type)
+            cv2.circle(self._canvas, pt, rad + self._u(2), self._theme.bg, -1, self._line_type)
             cv2.circle(self._canvas, pt, rad, color, -1, self._line_type)
+
+    def _fill_band(self, xs: np.ndarray, y_lo: np.ndarray, y_hi: np.ndarray, color) -> None:
+        """Alpha-fill between two curves (NaN columns split the band), plot area only."""
+        valid = ~np.isnan(y_lo)
+        if not valid.any():
+            return
+        idx = np.flatnonzero(valid)
+        runs = np.split(idx, np.flatnonzero(np.diff(idx) > 1) + 1)
+        px, py, pw, ph = self._geom
+        polys = []
+        for run in runs:
+            x = xs[run] - px
+            top = np.column_stack((x, y_hi[run] - py))
+            bottom = np.column_stack((x, y_lo[run] - py))[::-1]
+            polys.append(np.vstack((top, bottom)).astype(np.int32))
+        roi = self._canvas[py : py + ph + 1, px : px + pw + 1]
+        layer = roi.copy()
+        cv2.fillPoly(layer, polys, color, self._line_type)
+        cv2.addWeighted(layer, BAND_ALPHA, roi, 1 - BAND_ALPHA, 0, dst=roi)
 
     def _value_to_y(self, values: np.ndarray, py: int, ph: int) -> np.ndarray:
         """Map data values to pixel rows (clipped to the plot area)."""
@@ -308,7 +380,7 @@ class Renderer:
 
         Text stays in ink colors; the color key carries identity.
         """
-        cfg, t = self._config, self._theme
+        cfg, t, u = self._config, self._theme, self._u
         font = cv2.FONT_HERSHEY_SIMPLEX
         names = [n for n in order if n in series_map]
         show_label = cfg.show_legend or len(names) > 1
@@ -322,37 +394,38 @@ class Renderer:
                 value = "-" if np.isnan(v) else _format_number(v)
             if not label and not value:
                 continue
-            lw = cv2.getTextSize(label, font, LABEL_SCALE, 1)[0][0] if label else 0
-            vw = cv2.getTextSize(value, font, VALUE_SCALE, 1)[0][0] if value else 0
-            width = 14 + lw + (6 if label and value else 0) + vw
+            lw = cv2.getTextSize(label, font, self._f_label, 1)[0][0] if label else 0
+            vw = cv2.getTextSize(value, font, self._f_value, 1)[0][0] if value else 0
+            width = u(14) + lw + (u(6) if label and value else 0) + vw
             if x + width > right:
                 break  # no room: drop the rest rather than overlap
-            cv2.line(self._canvas, (x, baseline - 4), (x + 9, baseline - 4), s.config.color, 2)
-            cx = x + 14
+            ky = baseline - u(4)
+            cv2.line(self._canvas, (x, ky), (x + u(9), ky), s.config.color, self._thin(2))
+            cx = x + u(14)
             if label:
                 cv2.putText(
                     self._canvas,
                     label,
                     (cx, baseline),
                     font,
-                    LABEL_SCALE,
+                    self._f_label,
                     t.axis_label,
                     1,
                     cv2.LINE_AA,
                 )
-                cx += lw + 6
+                cx += lw + u(6)
             if value:
                 cv2.putText(
                     self._canvas,
                     value,
                     (cx, baseline),
                     font,
-                    VALUE_SCALE,
+                    self._f_value,
                     t.value_text,
                     1,
                     cv2.LINE_AA,
                 )
-            x += width + 18
+            x += width + u(18)
 
     # ──────────────────────────────────────────────────────
     # Mouse tooltip
@@ -370,7 +443,7 @@ class Renderer:
         """Draw vertical crosshair line and value at mouse X position."""
         mx, my = mouse_pos
         cfg = self._config
-        t = self._theme
+        t, u, fl = self._theme, self._u, self._f_label
 
         # Only if mouse is inside plot area
         if not (px <= mx <= px + pw and py <= my <= py + ph):
@@ -390,8 +463,8 @@ class Renderer:
             if np.isnan(val):
                 continue
             y_pixel = int(self._value_to_y(np.array([val]), py, ph)[0])
-            cv2.circle(self._canvas, (mx, y_pixel), 6, t.bg, -1, self._line_type)
-            cv2.circle(self._canvas, (mx, y_pixel), 4, series.config.color, -1, self._line_type)
+            cv2.circle(self._canvas, (mx, y_pixel), u(6), t.bg, -1, self._line_type)
+            cv2.circle(self._canvas, (mx, y_pixel), u(4), series.config.color, -1, self._line_type)
             rows.append((series.config.color, series.config.label or name, _format_number(val)))
         if not rows:
             return
@@ -401,47 +474,47 @@ class Renderer:
         if cfg.time_window:
             ago = (1.0 - frac) * cfg.time_window
             header = "now" if ago < 1e-3 else f"-{_format_seconds(round(ago, 2))}"
-        line_h, pad = 18, 8
-        label_w = max(cv2.getTextSize(r[1], font, LABEL_SCALE, 1)[0][0] for r in rows)
-        value_w = max(cv2.getTextSize(r[2], font, LABEL_SCALE, 1)[0][0] for r in rows)
-        w = pad * 2 + 14 + label_w + 12 + value_w
-        h = pad * 2 + line_h * (len(rows) + (header is not None)) - 4
-        bx = mx + 12 if mx + 12 + w <= px + pw else mx - 12 - w
-        by = py + 8
+        line_h, pad, gap = u(18), u(8), u(12)
+        label_w = max(cv2.getTextSize(r[1], font, fl, 1)[0][0] for r in rows)
+        value_w = max(cv2.getTextSize(r[2], font, fl, 1)[0][0] for r in rows)
+        w = pad * 2 + u(14) + label_w + gap + value_w
+        h = pad * 2 + line_h * (len(rows) + (header is not None)) - u(4)
+        bx = mx + gap if mx + gap + w <= px + pw else mx - gap - w
+        by = py + u(8)
         cv2.rectangle(self._canvas, (bx, by), (bx + w, by + h), t.legend_bg, -1)
         cv2.rectangle(self._canvas, (bx, by), (bx + w, by + h), t.grid_center, 1)
-        ty = by + pad + 10
+        ty = by + pad + u(10)
         if header is not None:
             cv2.putText(
                 self._canvas,
                 header,
                 (bx + pad, ty),
                 font,
-                LABEL_SCALE,
+                fl,
                 t.axis_label,
                 1,
                 cv2.LINE_AA,
             )
             ty += line_h
         for color, label, value in rows:
-            cv2.rectangle(self._canvas, (bx + pad, ty - 8), (bx + pad + 8, ty), color, -1)
+            cv2.rectangle(self._canvas, (bx + pad, ty - u(8)), (bx + pad + u(8), ty), color, -1)
             cv2.putText(
                 self._canvas,
                 label,
-                (bx + pad + 14, ty),
+                (bx + pad + u(14), ty),
                 font,
-                LABEL_SCALE,
+                fl,
                 t.axis_label,
                 1,
                 cv2.LINE_AA,
             )
-            vw = cv2.getTextSize(value, font, LABEL_SCALE, 1)[0][0]
+            vw = cv2.getTextSize(value, font, fl, 1)[0][0]
             cv2.putText(
                 self._canvas,
                 value,
                 (bx + w - pad - vw, ty),
                 font,
-                LABEL_SCALE,
+                fl,
                 t.value_text,
                 1,
                 cv2.LINE_AA,
@@ -455,7 +528,8 @@ class Renderer:
         cfg = self._config
         t = self._theme
         font = cv2.FONT_HERSHEY_SIMPLEX
-        y = cfg.height - 12
+        u = self._u
+        y = self._H - u(12)
 
         parts = []
         if cfg.show_fps:
@@ -468,17 +542,19 @@ class Renderer:
         # Left side: hints
         if cfg.show_shortcuts_hint:
             hint = "[S]ave [E]xport [P]ause [R]eset [Q]uit"
-            cv2.putText(self._canvas, hint, (8, y), font, 0.33, t.fps_text, 1, cv2.LINE_AA)
+            cv2.putText(
+                self._canvas, hint, (u(8), y), font, 0.33 * self._s, t.fps_text, 1, cv2.LINE_AA
+            )
 
         # Right side: FPS + status
         right_text = " | ".join(parts)
-        ts = cv2.getTextSize(right_text, font, 0.38, 1)[0]
+        ts = cv2.getTextSize(right_text, font, 0.36 * self._s, 1)[0]
         cv2.putText(
             self._canvas,
             right_text,
-            (cfg.width - ts[0] - 10, y),
+            (self._W - ts[0] - u(10), y),
             font,
-            0.38,
+            0.36 * self._s,
             t.fps_text,
             1,
             self._line_type,
@@ -554,16 +630,16 @@ def _format_number(val: float) -> str:
         return f"{val:.3f}"
 
 
-def _decimate_minmax(
+def _decimate_band(
     fx: np.ndarray, data: np.ndarray, columns: int
-) -> tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """
-    Reduce samples to a (min, max) pair per pixel column.
+    Reduce samples to min, max and mean per pixel column.
 
-    Drawing 100k points into 700 pixels wastes time and looks identical to
-    drawing each column's min and max: the envelope (spikes included) is kept.
-    ``fx`` (0..1, nondecreasing) gives each sample's x. Returns (fx, values)
-    with 2 points per non-empty column. All-NaN columns stay NaN (gaps).
+    Drawing 100k points into 700 pixels wastes time; per column the min/max
+    envelope keeps every spike and the mean gives a readable center line.
+    ``fx`` (0..1, nondecreasing) is each sample's x. Returns (x, lo, hi, mean)
+    for the non-empty columns. All-NaN columns are NaN (gaps).
     """
     n = len(data)
     # first sample of each column, O(columns log n); empty columns collapse
@@ -571,8 +647,13 @@ def _decimate_minmax(
     starts = np.unique(edges[edges < n])
     lo = np.fmin.reduceat(data, starts)
     hi = np.fmax.reduceat(data, starts)
+    valid = ~np.isnan(data)
+    sums = np.add.reduceat(np.where(valid, data, 0.0), starts)
+    counts = np.add.reduceat(valid.astype(np.int32), starts)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        mean = np.where(counts > 0, sums / counts, np.nan)
     col = np.minimum(np.floor(fx[starts] * columns), columns - 1)
-    return np.repeat((col + 0.5) / columns, 2), np.column_stack((lo, hi)).ravel()
+    return (col + 0.5) / columns, lo, hi, mean
 
 
 def _y_ticks(lo: float, hi: float, target: int) -> list[tuple[float, str]]:

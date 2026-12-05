@@ -35,7 +35,9 @@ After boost: time.sleep(0.001) → ~1-2ms, waitKey(1) → ~1-2ms
 from __future__ import annotations
 
 import ctypes
+import os
 import platform
+import subprocess
 import warnings
 
 
@@ -182,6 +184,74 @@ def enable_hidpi_awareness() -> bool:
 
 
 # ────────────────────────────────────────────────────────────
+# Display scale (HiDPI)
+# ────────────────────────────────────────────────────────────
+_display_scale: float | None = None
+
+
+def _xft_dpi() -> float | None:
+    """Xft.dpi from the X resource database (set by KDE/GNOME scaling)."""
+    try:
+        out = subprocess.run(["xrdb", "-query"], capture_output=True, text=True, timeout=1).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    for line in out.splitlines():
+        if line.startswith("Xft.dpi:"):
+            try:
+                return float(line.split(":", 1)[1])
+            except ValueError:
+                return None
+    return None
+
+
+def prepare_qt_environment() -> None:
+    """
+    [Linux] Set Qt env vars before cv2 is imported.
+
+    - Wayland session: force xcb, OpenCV's bundled Qt has no Wayland plugin.
+    - HiDPI: OpenCV's Qt 5 derives its scale from Xft.dpi and rounds 1.5 up
+      to 2, so a 640 px image is stretched to 1280 physical px (blurry).
+      Pinning QT_FONT_DPI=96 makes Qt show images 1:1; LivePlot then renders
+      at the real scale itself, so the window keeps its size but is sharp.
+    """
+    global _display_scale
+    if not PlatformInfo.IS_LINUX:
+        return
+    env = os.environ
+    if env.get("XDG_SESSION_TYPE", "").lower() == "wayland" and "QT_QPA_PLATFORM" not in env:
+        env["QT_QPA_PLATFORM"] = "xcb"
+    if "QT_FONT_DPI" in env or not env.get("DISPLAY"):
+        return  # user chose a DPI, or headless
+    dpi = _xft_dpi()
+    if dpi:
+        _display_scale = max(1.0, dpi / 96.0)
+        env["QT_FONT_DPI"] = "96"
+
+
+def display_scale() -> float:
+    """
+    How many physical pixels one logical pixel takes on this display.
+
+    Override with the LIVEPLOT_SCALE env var. 1.0 when unknown or headless.
+    """
+    global _display_scale
+    forced = os.environ.get("LIVEPLOT_SCALE")
+    if forced:
+        try:
+            return max(0.5, float(forced))
+        except ValueError:
+            pass
+    if _display_scale is None:
+        _display_scale = 1.0
+        if PlatformInfo.IS_WINDOWS and enable_hidpi_awareness():
+            try:
+                _display_scale = max(1.0, ctypes.windll.user32.GetDpiForSystem() / 96.0)
+            except (AttributeError, OSError):
+                pass
+    return _display_scale
+
+
+# ────────────────────────────────────────────────────────────
 # Cross-Platform Key Code Normalization
 # ────────────────────────────────────────────────────────────
 def normalize_key(raw_key: int) -> int:
@@ -233,15 +303,8 @@ def apply_platform_fixes() -> dict:
         result["timer_boosted"] = _TimerResolution.boost()
         result["hidpi_set"] = enable_hidpi_awareness()
 
-    if PlatformInfo.IS_LINUX:
-        # OpenCV Qt backend may fail to find the Wayland plugin.
-        # If XDG_SESSION_TYPE is wayland and QT_QPA_PLATFORM is not set,
-        # force xcb (X11 compatibility layer via XWayland) to avoid:
-        #   "Could not find the Qt platform plugin 'wayland'"
-        session = os.environ.get("XDG_SESSION_TYPE", "").lower()
-        if session == "wayland" and "QT_QPA_PLATFORM" not in os.environ:
-            os.environ["QT_QPA_PLATFORM"] = "xcb"
-            result["qt_backend_fixed"] = True
+    if PlatformInfo.IS_LINUX:  # env itself is set by prepare_qt_environment()
+        result["qt_backend_fixed"] = os.environ.get("QT_QPA_PLATFORM") == "xcb"
 
     return result
 
