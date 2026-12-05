@@ -34,8 +34,7 @@ from .config import SeriesConfig
 class Series:
     """A single data series backed by a circular buffer."""
 
-    __slots__ = ('config', '_buffer', '_size', '_head', '_count',
-                 '_running_sum', '_running_sq_sum')
+    __slots__ = ("config", "_buffer", "_size", "_head", "_count", "_running_sum", "_running_sq_sum")
 
     def __init__(self, config: SeriesConfig, buffer_size: int):
         self.config = config
@@ -81,7 +80,7 @@ class Series:
     def get_data(self) -> np.ndarray:
         """Return data in chronological order (oldest → newest)."""
         if self._count < self._size:
-            return self._buffer[:self._count].copy()
+            return self._buffer[: self._count].copy()
         return np.roll(self._buffer, -self._head).copy()
 
     @property
@@ -101,12 +100,12 @@ class Series:
     def valid_count(self) -> int:
         """Number of non-NaN data points."""
         if self._count < self._size:
-            return int(np.count_nonzero(~np.isnan(self._buffer[:self._count])))
+            return int(np.count_nonzero(~np.isnan(self._buffer[: self._count])))
         return int(np.count_nonzero(~np.isnan(self._buffer)))
 
     def get_min_max(self) -> tuple[float, float]:
         """Return (min, max) of valid data. Returns (nan, nan) if no data."""
-        data = self._buffer[:self._count] if self._count < self._size else self._buffer
+        data = self._buffer[: self._count] if self._count < self._size else self._buffer
         valid = data[~np.isnan(data)]
         if len(valid) == 0:
             return (np.nan, np.nan)

@@ -10,14 +10,16 @@ from enum import Enum
 
 class AutoScaleMode(Enum):
     """Y-axis scaling behavior."""
-    FIXED = "fixed"          # Use user-defined y_min/y_max
-    AUTO = "auto"            # Fit to visible data each frame
-    AUTO_EXPAND = "expand"   # Only expand range, never shrink
+
+    FIXED = "fixed"  # Use user-defined y_min/y_max
+    AUTO = "auto"  # Fit to visible data each frame
+    AUTO_EXPAND = "expand"  # Only expand range, never shrink
 
 
 @dataclass
 class SeriesConfig:
     """Visual configuration for a single data series."""
+
     label: str = ""
     color: tuple[int, int, int] = (255, 100, 255)
     line_width: int = 2
@@ -62,8 +64,8 @@ class PlotConfig:
     y_max: float = 100.0
     auto_scale: AutoScaleMode = AutoScaleMode.FIXED
     auto_scale_padding: float = 0.1
-    smooth_auto_scale: bool = True    # animate y-axis transitions
-    auto_scale_speed: float = 0.15    # lerp factor (0=frozen, 1=instant)
+    smooth_auto_scale: bool = True  # animate y-axis transitions
+    auto_scale_speed: float = 0.15  # lerp factor (0=frozen, 1=instant)
 
     # ── Data ──
     buffer_size: int = 200
@@ -75,7 +77,7 @@ class PlotConfig:
 
     # ── Visual ──
     title: str = ""
-    theme: str = "dark"              # "dark", "light", "midnight", or custom
+    theme: str = "dark"  # "dark", "light", "midnight", or custom
     show_fps: bool = True
     show_legend: bool = True
     show_zero_line: bool = True
@@ -86,10 +88,10 @@ class PlotConfig:
     # ── Interaction ──
     enable_mouse_tooltip: bool = True
     enable_keyboard: bool = True
-    screenshot_dir: str = "."         # directory for screenshots
+    screenshot_dir: str = "."  # directory for screenshots
 
     # ── Frame rate ──
-    target_fps: int = 60              # 0 = unlimited
+    target_fps: int = 60  # 0 = unlimited
 
     # ── Computed properties ──
     @property

@@ -58,14 +58,14 @@ DARK_THEME = Theme(
     legend_bg=(30, 30, 40),
     legend_alpha=0.7,
     series_colors=(
-        (255, 100, 255),   # Magenta
-        (100, 255, 100),   # Green
-        (100, 200, 255),   # Cyan-blue
-        (80, 180, 255),    # Orange (BGR)
-        (100, 100, 255),   # Red
-        (255, 255, 100),   # Light cyan
-        (150, 100, 255),   # Coral
-        (255, 200, 50),    # Sky blue
+        (255, 100, 255),  # Magenta
+        (100, 255, 100),  # Green
+        (100, 200, 255),  # Cyan-blue
+        (80, 180, 255),  # Orange (BGR)
+        (100, 100, 255),  # Red
+        (255, 255, 100),  # Light cyan
+        (150, 100, 255),  # Coral
+        (255, 200, 50),  # Sky blue
     ),
 )
 
@@ -83,14 +83,14 @@ LIGHT_THEME = Theme(
     legend_bg=(235, 235, 240),
     legend_alpha=0.85,
     series_colors=(
-        (180, 50, 180),    # Dark magenta
-        (50, 180, 50),     # Dark green
-        (200, 120, 30),    # Teal (BGR)
-        (30, 130, 220),    # Orange (BGR)
-        (60, 60, 200),     # Red
-        (180, 180, 30),    # Dark cyan
-        (100, 50, 200),    # Crimson
-        (200, 150, 20),    # Blue
+        (180, 50, 180),  # Dark magenta
+        (50, 180, 50),  # Dark green
+        (200, 120, 30),  # Teal (BGR)
+        (30, 130, 220),  # Orange (BGR)
+        (60, 60, 200),  # Red
+        (180, 180, 30),  # Dark cyan
+        (100, 50, 200),  # Crimson
+        (200, 150, 20),  # Blue
     ),
 )
 
@@ -108,14 +108,14 @@ MIDNIGHT_THEME = Theme(
     legend_bg=(22, 18, 12),
     legend_alpha=0.75,
     series_colors=(
-        (255, 180, 80),    # Warm cyan
-        (100, 255, 180),   # Mint
-        (180, 120, 255),   # Lavender
-        (80, 200, 255),    # Amber
-        (120, 100, 255),   # Salmon
-        (255, 220, 100),   # Ice blue
-        (100, 255, 255),   # Yellow
-        (255, 150, 150),   # Light blue
+        (255, 180, 80),  # Warm cyan
+        (100, 255, 180),  # Mint
+        (180, 120, 255),  # Lavender
+        (80, 200, 255),  # Amber
+        (120, 100, 255),  # Salmon
+        (255, 220, 100),  # Ice blue
+        (100, 255, 255),  # Yellow
+        (255, 150, 150),  # Light blue
     ),
 )
 
@@ -130,7 +130,7 @@ THEMES: dict[str, Theme] = {
 def get_theme(name: str) -> Theme:
     """Get a theme by name. Raises KeyError if not found."""
     if name not in THEMES:
-        available = ', '.join(THEMES.keys())
+        available = ", ".join(THEMES.keys())
         raise KeyError(f"Theme '{name}' not found. Available: {available}")
     return THEMES[name]
 

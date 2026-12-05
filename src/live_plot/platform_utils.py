@@ -42,12 +42,12 @@ import warnings
 class PlatformInfo:
     """Immutable platform detection — computed once at import time."""
 
-    OS: str = platform.system()                  # 'Windows' | 'Linux' | 'Darwin'
-    IS_WINDOWS: bool = (OS == 'Windows')
-    IS_LINUX: bool = (OS == 'Linux')
-    IS_MAC: bool = (OS == 'Darwin')
+    OS: str = platform.system()  # 'Windows' | 'Linux' | 'Darwin'
+    IS_WINDOWS: bool = OS == "Windows"
+    IS_LINUX: bool = OS == "Linux"
+    IS_MAC: bool = OS == "Darwin"
 
-    ARCH: str = platform.machine()               # 'x86_64', 'aarch64', 'AMD64'
+    ARCH: str = platform.machine()  # 'x86_64', 'aarch64', 'AMD64'
     PY_VERSION: tuple = tuple(map(int, platform.python_version_tuple()))
 
     @classmethod
@@ -90,14 +90,14 @@ class _TimerResolution:
             return cls._boosted
 
         try:
-            ntdll = ctypes.WinDLL('ntdll.dll')
+            ntdll = ctypes.WinDLL("ntdll.dll")
             current = ctypes.c_ulong()
 
             # Request 1ms (10000 × 100ns = 1,000,000ns = 1ms)
             status = ntdll.NtSetTimerResolution(
-                ctypes.c_ulong(10000),   # desired: 1.0ms
-                ctypes.c_long(1),        # set = True
-                ctypes.byref(current)    # output: actual
+                ctypes.c_ulong(10000),  # desired: 1.0ms
+                ctypes.c_long(1),  # set = True
+                ctypes.byref(current),  # output: actual
             )
 
             if status == 0:  # STATUS_SUCCESS
@@ -109,15 +109,16 @@ class _TimerResolution:
                 warnings.warn(
                     f"NtSetTimerResolution failed (status=0x{status:08X}). "
                     f"Frame timing may be inconsistent on Windows.",
-                    RuntimeWarning, stacklevel=2
+                    RuntimeWarning,
+                    stacklevel=2,
                 )
                 return False
 
         except (OSError, AttributeError) as e:
             warnings.warn(
-                f"Cannot access ntdll.dll: {e}. "
-                f"Frame timing may be inconsistent on Windows.",
-                RuntimeWarning, stacklevel=2
+                f"Cannot access ntdll.dll: {e}. Frame timing may be inconsistent on Windows.",
+                RuntimeWarning,
+                stacklevel=2,
             )
             return False
 
@@ -131,7 +132,7 @@ class _TimerResolution:
             cls._ntdll.NtSetTimerResolution(
                 ctypes.c_ulong(cls._previous_resolution),
                 ctypes.c_long(0),  # set = False (release)
-                ctypes.byref(current)
+                ctypes.byref(current),
             )
         except Exception:
             pass
@@ -222,25 +223,25 @@ def apply_platform_fixes() -> dict:
     import os
 
     result = {
-        'os': PlatformInfo.OS,
-        'timer_boosted': False,
-        'hidpi_set': False,
-        'qt_backend_fixed': False,
+        "os": PlatformInfo.OS,
+        "timer_boosted": False,
+        "hidpi_set": False,
+        "qt_backend_fixed": False,
     }
 
     if PlatformInfo.IS_WINDOWS:
-        result['timer_boosted'] = _TimerResolution.boost()
-        result['hidpi_set'] = enable_hidpi_awareness()
+        result["timer_boosted"] = _TimerResolution.boost()
+        result["hidpi_set"] = enable_hidpi_awareness()
 
     if PlatformInfo.IS_LINUX:
         # OpenCV Qt backend may fail to find the Wayland plugin.
         # If XDG_SESSION_TYPE is wayland and QT_QPA_PLATFORM is not set,
         # force xcb (X11 compatibility layer via XWayland) to avoid:
         #   "Could not find the Qt platform plugin 'wayland'"
-        session = os.environ.get('XDG_SESSION_TYPE', '').lower()
-        if session == 'wayland' and 'QT_QPA_PLATFORM' not in os.environ:
-            os.environ['QT_QPA_PLATFORM'] = 'xcb'
-            result['qt_backend_fixed'] = True
+        session = os.environ.get("XDG_SESSION_TYPE", "").lower()
+        if session == "wayland" and "QT_QPA_PLATFORM" not in os.environ:
+            os.environ["QT_QPA_PLATFORM"] = "xcb"
+            result["qt_backend_fixed"] = True
 
     return result
 

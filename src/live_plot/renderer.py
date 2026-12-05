@@ -35,9 +35,7 @@ class Renderer:
         # Buffers
         self._bg_cache: np.ndarray | None = None
         self._bg_dirty = True
-        self._canvas = np.zeros(
-            (config.height, config.width, 3), dtype=np.uint8
-        )
+        self._canvas = np.zeros((config.height, config.width, 3), dtype=np.uint8)
 
         # Y-axis state
         self._display_y_min = config.y_min
@@ -145,8 +143,7 @@ class Renderer:
 
         # Vertical grid (minor)
         for x in range(0, pw + 1, cfg.grid_x_spacing):
-            cv2.line(bg, (px + x, py), (px + x, py + ph),
-                     t.grid_minor, 1, self._line_type)
+            cv2.line(bg, (px + x, py), (px + x, py + ph), t.grid_minor, 1, self._line_type)
 
         # Horizontal grid + Y labels
         n_div = cfg.grid_y_divisions
@@ -154,41 +151,51 @@ class Renderer:
             frac = i / n_div
             y_abs = py + int(frac * ph)
 
-            cv2.line(bg, (px, y_abs), (px + pw, y_abs),
-                     t.grid_major, 1, self._line_type)
+            cv2.line(bg, (px, y_abs), (px + pw, y_abs), t.grid_major, 1, self._line_type)
 
             y_val = (y_max - frac * y_range) if cfg.invert_y else (y_min + frac * y_range)
             label = _format_number(y_val)
-            cv2.putText(bg, label, (5, y_abs + 4),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.38,
-                        t.axis_label, 1, self._line_type)
+            cv2.putText(
+                bg,
+                label,
+                (5, y_abs + 4),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.38,
+                t.axis_label,
+                1,
+                self._line_type,
+            )
 
         # Zero line
         if cfg.show_zero_line and y_min < 0 < y_max:
             zero_frac = (y_max / y_range) if cfg.invert_y else (-y_min / y_range)
             zero_y = py + int(zero_frac * ph)
-            cv2.line(bg, (px, zero_y), (px + pw, zero_y),
-                     t.grid_center, 2, self._line_type)
+            cv2.line(bg, (px, zero_y), (px + pw, zero_y), t.grid_center, 2, self._line_type)
 
         # Border
-        cv2.rectangle(bg, (px, py), (px + pw, py + ph),
-                      t.border, 1, self._line_type)
+        cv2.rectangle(bg, (px, py), (px + pw, py + ph), t.border, 1, self._line_type)
 
         # Title
         if cfg.title:
             ts = cv2.getTextSize(cfg.title, cv2.FONT_HERSHEY_SIMPLEX, 0.7, 1)[0]
             tx = px + (pw - ts[0]) // 2
-            cv2.putText(bg, cfg.title, (tx, py - 15),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.7,
-                        t.title, 1, self._line_type)
+            cv2.putText(
+                bg,
+                cfg.title,
+                (tx, py - 15),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.7,
+                t.title,
+                1,
+                self._line_type,
+            )
 
         self._bg_cache = bg
 
     # ──────────────────────────────────────────────────────
     # Series drawing
     # ──────────────────────────────────────────────────────
-    def _draw_series(self, series: Series, px: int, py: int,
-                     pw: int, ph: int) -> None:
+    def _draw_series(self, series: Series, px: int, py: int, pw: int, ph: int) -> None:
         data = series.get_data()
         n = len(data)
         if n < 2:
@@ -227,9 +234,9 @@ class Renderer:
             segments.append(np.array(seg))
 
         for s in segments:
-            cv2.polylines(self._canvas, [s], False,
-                          color, series.config.line_width,
-                          self._line_type)
+            cv2.polylines(
+                self._canvas, [s], False, color, series.config.line_width, self._line_type
+            )
 
         # Latest point dot with glow
         if series.config.show_dot and valid[-1]:
@@ -237,21 +244,17 @@ class Renderer:
 
             if series.config.show_glow:
                 glow = tuple(max(0, min(255, c // 3)) for c in color)
-                cv2.circle(self._canvas, pt,
-                           series.config.dot_radius + 6,
-                           glow, -1, self._line_type)
+                cv2.circle(
+                    self._canvas, pt, series.config.dot_radius + 6, glow, -1, self._line_type
+                )
 
-            cv2.circle(self._canvas, pt,
-                       series.config.dot_radius,
-                       color, -1, self._line_type)
-            cv2.circle(self._canvas, pt, 2,
-                       (255, 255, 255), -1, self._line_type)
+            cv2.circle(self._canvas, pt, series.config.dot_radius, color, -1, self._line_type)
+            cv2.circle(self._canvas, pt, 2, (255, 255, 255), -1, self._line_type)
 
     # ──────────────────────────────────────────────────────
     # Legend
     # ──────────────────────────────────────────────────────
-    def _draw_legend(self, series_map: dict, order: list,
-                     x: int, y: int) -> None:
+    def _draw_legend(self, series_map: dict, order: list, x: int, y: int) -> None:
         t = self._theme
         entries = []
         for name in order:
@@ -269,26 +272,24 @@ class Renderer:
         box_h = len(entries) * line_h + 10
 
         # Semi-transparent overlay
-        overlay = self._canvas[y:y+box_h, x:x+box_w].copy()
+        overlay = self._canvas[y : y + box_h, x : x + box_w].copy()
         bg_rect = np.full_like(overlay, t.legend_bg, dtype=np.uint8)
         blended = cv2.addWeighted(bg_rect, t.legend_alpha, overlay, 1.0 - t.legend_alpha, 0)
-        self._canvas[y:y+box_h, x:x+box_w] = blended
+        self._canvas[y : y + box_h, x : x + box_w] = blended
 
-        cv2.rectangle(self._canvas, (x, y), (x + box_w, y + box_h),
-                      t.border, 1, self._line_type)
+        cv2.rectangle(self._canvas, (x, y), (x + box_w, y + box_h), t.border, 1, self._line_type)
 
         for i, (label, color) in enumerate(entries):
             cy = y + 15 + i * line_h
-            cv2.line(self._canvas, (x + 8, cy - 3), (x + 22, cy - 3),
-                     color, 2, self._line_type)
-            cv2.putText(self._canvas, label, (x + 28, cy),
-                        font, scale, t.axis_label, 1, self._line_type)
+            cv2.line(self._canvas, (x + 8, cy - 3), (x + 22, cy - 3), color, 2, self._line_type)
+            cv2.putText(
+                self._canvas, label, (x + 28, cy), font, scale, t.axis_label, 1, self._line_type
+            )
 
     # ──────────────────────────────────────────────────────
     # Current values
     # ──────────────────────────────────────────────────────
-    def _draw_current_values(self, series_map: dict, order: list,
-                             right_x: int, top_y: int) -> None:
+    def _draw_current_values(self, series_map: dict, order: list, right_x: int, top_y: int) -> None:
         font = cv2.FONT_HERSHEY_SIMPLEX
         y_offset = 0
 
@@ -309,16 +310,31 @@ class Renderer:
             ty = top_y - 8 - y_offset
 
             if ty > 10:
-                cv2.putText(self._canvas, display, (tx, ty),
-                            font, 0.45, series.config.color, 1, self._line_type)
+                cv2.putText(
+                    self._canvas,
+                    display,
+                    (tx, ty),
+                    font,
+                    0.45,
+                    series.config.color,
+                    1,
+                    self._line_type,
+                )
                 y_offset += 18
 
     # ──────────────────────────────────────────────────────
     # Mouse tooltip
     # ──────────────────────────────────────────────────────
-    def _draw_tooltip(self, series_map: dict, order: list,
-                      mouse_pos: tuple[int, int],
-                      px: int, py: int, pw: int, ph: int) -> None:
+    def _draw_tooltip(
+        self,
+        series_map: dict,
+        order: list,
+        mouse_pos: tuple[int, int],
+        px: int,
+        py: int,
+        pw: int,
+        ph: int,
+    ) -> None:
         """Draw vertical crosshair line and value at mouse X position."""
         mx, my = mouse_pos
         cfg = self._config
@@ -329,8 +345,7 @@ class Renderer:
             return
 
         # Vertical crosshair
-        cv2.line(self._canvas, (mx, py), (mx, py + ph),
-                 t.grid_center, 1, self._line_type)
+        cv2.line(self._canvas, (mx, py), (mx, py + ph), t.grid_center, 1, self._line_type)
 
         # For each series, find the value at this X position
         font = cv2.FONT_HERSHEY_SIMPLEX
@@ -363,8 +378,7 @@ class Renderer:
             y_pixel = int(py + (1.0 - y_norm) * ph) if cfg.invert_y else int(py + y_norm * ph)
 
             # Draw dot at intersection
-            cv2.circle(self._canvas, (mx, y_pixel), 4,
-                       series.config.color, -1, self._line_type)
+            cv2.circle(self._canvas, (mx, y_pixel), 4, series.config.color, -1, self._line_type)
 
             # Tooltip text
             text = f"{series.config.label or name}: {_format_number(val)}"
@@ -373,15 +387,15 @@ class Renderer:
             if tx + 150 > px + pw:
                 tx = mx - 150
 
-            cv2.putText(self._canvas, text, (tx, ty),
-                        font, 0.38, series.config.color, 1, self._line_type)
+            cv2.putText(
+                self._canvas, text, (tx, ty), font, 0.38, series.config.color, 1, self._line_type
+            )
             y_off += 16
 
     # ──────────────────────────────────────────────────────
     # Status bar
     # ──────────────────────────────────────────────────────
-    def _draw_status_bar(self, fps: float, paused: bool,
-                         status_text: str) -> None:
+    def _draw_status_bar(self, fps: float, paused: bool, status_text: str) -> None:
         cfg = self._config
         t = self._theme
         font = cv2.FONT_HERSHEY_SIMPLEX
@@ -398,20 +412,27 @@ class Renderer:
         # Left side: hints
         if cfg.show_shortcuts_hint:
             hint = "[S]ave [P]ause [R]eset [Q]uit"
-            cv2.putText(self._canvas, hint, (8, y),
-                        font, 0.33, t.fps_text, 1, self._line_type)
+            cv2.putText(self._canvas, hint, (8, y), font, 0.33, t.fps_text, 1, self._line_type)
 
         # Right side: FPS + status
         right_text = " | ".join(parts)
         ts = cv2.getTextSize(right_text, font, 0.38, 1)[0]
-        cv2.putText(self._canvas, right_text, (cfg.width - ts[0] - 10, y),
-                    font, 0.38, t.fps_text, 1, self._line_type)
+        cv2.putText(
+            self._canvas,
+            right_text,
+            (cfg.width - ts[0] - 10, y),
+            font,
+            0.38,
+            t.fps_text,
+            1,
+            self._line_type,
+        )
 
     # ──────────────────────────────────────────────────────
     # Auto-scale helpers
     # ──────────────────────────────────────────────────────
     def _compute_auto_scale(self, series_map: dict) -> None:
-        all_min, all_max = float('inf'), float('-inf')
+        all_min, all_max = float("inf"), float("-inf")
 
         for series in series_map.values():
             lo, hi = series.get_min_max()
@@ -419,7 +440,7 @@ class Renderer:
                 all_min = min(all_min, lo)
                 all_max = max(all_max, hi)
 
-        if all_min == float('inf'):
+        if all_min == float("inf"):
             return
 
         pad = self._config.auto_scale_padding
@@ -454,8 +475,10 @@ class Renderer:
         # Only rebuild bg if change is visible (>0.1 pixel difference)
         cfg = self._config
         threshold = (self._display_y_max - self._display_y_min) / max(cfg.plot_h, 1) * 0.1
-        if (abs(self._display_y_min - old_min) > threshold or
-                abs(self._display_y_max - old_max) > threshold):
+        if (
+            abs(self._display_y_min - old_min) > threshold
+            or abs(self._display_y_max - old_max) > threshold
+        ):
             self._bg_dirty = True
 
 

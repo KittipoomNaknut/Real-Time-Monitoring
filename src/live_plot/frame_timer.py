@@ -41,9 +41,10 @@ from .platform_utils import normalize_key
 
 class TimingStrategy(Enum):
     """Frame timing strategy."""
-    ADAPTIVE = auto()    # Compute waitKey delay dynamically
-    HYBRID = auto()      # Sleep + busy-wait for precision
-    UNLIMITED = auto()   # No throttling
+
+    ADAPTIVE = auto()  # Compute waitKey delay dynamically
+    HYBRID = auto()  # Sleep + busy-wait for precision
+    UNLIMITED = auto()  # No throttling
 
 
 class FrameTimer:
@@ -145,8 +146,7 @@ class FrameTimer:
         requested_wait = adjusted_ms / 1000.0
         overshoot = actual_wait - requested_wait
         self._overshoot_avg = (
-            self._overshoot_alpha * overshoot
-            + (1 - self._overshoot_alpha) * self._overshoot_avg
+            self._overshoot_alpha * overshoot + (1 - self._overshoot_alpha) * self._overshoot_avg
         )
 
         self._last_tick = t_after
