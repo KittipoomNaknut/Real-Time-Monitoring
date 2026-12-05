@@ -60,6 +60,7 @@ from .colors import (
 # Configuration
 from .config import AutoScaleMode, PlotConfig, SeriesConfig, Threshold
 from .core import LivePlot
+from .dashboard import Dashboard, subplots
 
 # Frame timing
 from .frame_timer import FrameTimer, TimingStrategy
@@ -83,6 +84,8 @@ from .platform_utils import (
 __all__ = [
     # Core
     "LivePlot",
+    "Dashboard",
+    "subplots",
     # Config
     "PlotConfig",
     "SeriesConfig",
