@@ -72,8 +72,13 @@ class Threshold:
     """A horizontal limit line that can raise an alarm.
 
     Alarm when a sample goes above ``value`` (``above=True``) or below it.
-    ``on_alarm(series_name, value, threshold)`` fires once when a series
-    enters the alarm state (edge-triggered), checked on every sample.
+    ``hysteresis``: once in breach, the value must come back past
+    ``value -/+ hysteresis`` to clear (no flapping around the limit).
+    ``delay``: the breach must last this many seconds before the alarm
+    is raised (ignores short spikes).
+    ``on_alarm(series_name, value, threshold)`` fires once when the alarm
+    is raised and ``on_clear(...)`` once when it clears; checked on every
+    sample.
     """
 
     value: float
@@ -81,6 +86,13 @@ class Threshold:
     color: tuple[int, int, int] = (61, 60, 220)  # status "critical" #dc3c3d (BGR)
     above: bool = True
     on_alarm: Callable[[str, float, Threshold], None] | None = None
+    hysteresis: float = 0.0
+    delay: float = 0.0
+    on_clear: Callable[[str, float, Threshold], None] | None = None
+
+    def __post_init__(self):
+        if self.hysteresis < 0 or self.delay < 0:
+            raise ValueError("hysteresis and delay must be >= 0")
 
 
 @dataclass
