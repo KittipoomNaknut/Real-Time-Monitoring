@@ -12,6 +12,7 @@ Keyboard Shortcuts (cross-platform):
   E        — Export all series to CSV
   A        — Toggle Y auto-scale / freeze current range
   M        — Drop an event marker at the newest sample
+  I        — Show/hide min/avg/max/sd of the visible data
   +/-      — Increase/decrease target FPS by 10
 """
 
@@ -223,6 +224,7 @@ class KeyAction:
     export_csv: bool = False
     toggle_autoscale: bool = False
     mark: bool = False
+    toggle_stats: bool = False
     fps_delta: int = 0
     status_message: str = ""
 
@@ -256,6 +258,8 @@ def process_key(key: int) -> KeyAction:
         action.toggle_autoscale = True
     elif key == ord("m"):
         action.mark = True
+    elif key == ord("i"):
+        action.toggle_stats = True
     elif key == ord("+") or key == ord("="):
         action.fps_delta = 10
     elif key == ord("-") or key == ord("_"):

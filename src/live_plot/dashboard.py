@@ -151,6 +151,15 @@ class Dashboard(LivePlot):
         self._log_event("marker", "", label)  # once, not once per cell
         return self
 
+    @property
+    def show_stats(self) -> bool:
+        return any(c.show_stats for c in self._cells.values())
+
+    @show_stats.setter
+    def show_stats(self, on: bool) -> None:
+        for child in self._cells.values():
+            child.show_stats = on
+
     def toggle_auto_scale(self):
         """A key: all cells freeze together, or all return to their auto mode."""
         from .config import AutoScaleMode

@@ -463,3 +463,26 @@ def test_dashboard_mark_hits_every_cell():
     dash.mark("trip")
     assert all(q._renderer.markers[0][0] == "trip" for q in plots)
     dash.close()
+
+
+def test_stats_card_toggle_and_values(plot):
+    plot.add_series("a", SeriesConfig(color=(0, 255, 0)))
+    plot.push("a", [1.0, 2.0, 3.0, None])
+    off = plot.update_all({}).copy()
+    plot._handle_key(ord("i"))
+    assert plot.show_stats
+    on = plot.update_all({})
+    cfg = plot._config
+    corner = (slice(cfg.plot_y, cfg.plot_y + 60), slice(cfg.plot_x + cfg.plot_w - 150, None))
+    assert (on[corner] != off[corner]).any()  # card drawn top-right
+    plot._handle_key(ord("i"))
+    assert not plot.show_stats
+
+
+def test_dashboard_stats_toggle_all():
+    from live_plot import subplots
+
+    dash, plots = subplots(1, 2, cell_size=(200, 120))
+    dash._handle_key(ord("i"))
+    assert all(p.show_stats for p in plots)
+    dash.close()
