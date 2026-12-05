@@ -5,13 +5,23 @@ description = "Fast, lightweight real-time plotting for streaming data, built on
 readme = "README.md"
 license = "MIT"
 authors = [
-    { name = "Kittipoom", email = "kittipoomnak02@gmail.com" }
+    { name = "Kittipoom Naknut", email = "kittipoomnak02@gmail.com" }
+]
+maintainers = [
+    { name = "Kittipoom Naknut", email = "kittipoomnak02@gmail.com" }
 ]
 requires-python = ">=3.10"
 dependencies = [
     "numpy>=1.24",
     "opencv-python>=4.8",
 ]
+
+[project.urls]
+Homepage = "https://github.com/KittipoomNaknut/Real-Time-Monitoring"
+Documentation = "https://github.com/KittipoomNaknut/Real-Time-Monitoring#readme"
+Repository = "https://github.com/KittipoomNaknut/Real-Time-Monitoring"
+Issues = "https://github.com/KittipoomNaknut/Real-Time-Monitoring/issues"
+Changelog = "https://github.com/KittipoomNaknut/Real-Time-Monitoring/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 serial = ["pyserial>=3.5"]
