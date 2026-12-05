@@ -23,6 +23,10 @@ from .colors import Theme, get_theme
 from .config import AutoScaleMode, PlotConfig
 from .series import Series
 
+TITLE_SCALE = 0.5  # Hershey simplex: ~13 px cap height
+LABEL_SCALE = 0.36  # axis ticks, legend, tooltip
+VALUE_SCALE = 0.42  # current values in the header
+
 
 class Renderer:
     """Stateful renderer with background caching."""
@@ -122,20 +126,16 @@ class Renderer:
         for name, (fx, data) in views.items():
             self._draw_series(series_map[name], fx, data, px, py, pw, ph)
 
-        # 6. Legend
-        if cfg.show_legend and len(series_map) > 1:
-            self._draw_legend(series_map, series_order, px + 10, py + 10)
-
-        # 7. Current values
-        self._draw_current_values(series_map, series_order, px + pw, py)
+        # 6. Header: legend + current values in one row above the plot
+        self._draw_header(series_map, series_order, px, py - 12, px + pw)
 
         # 8. Mouse tooltip
         if cfg.enable_mouse_tooltip and mouse_pos is not None:
             self._draw_tooltip(series_map, views, mouse_pos, px, py, pw, ph)
 
-        # 8b. Alarm: thick border in the breached threshold's color
+        # 8b. Alarm: frame the plot in the breached threshold's color
         if alarm_color is not None:
-            cv2.rectangle(self._canvas, (px, py), (px + pw, py + ph), alarm_color, 3, cv2.LINE_8)
+            cv2.rectangle(self._canvas, (px, py), (px + pw, py + ph), alarm_color, 2, cv2.LINE_8)
 
         # 9. FPS + status bar
         self._draw_status_bar(fps, paused, status_text)
@@ -185,66 +185,50 @@ class Renderer:
         px, py = cfg.plot_x, cfg.plot_y
         pw, ph = cfg.plot_w, cfg.plot_h
         y_min, y_max = self._display_y_min, self._display_y_max
-        y_range = y_max - y_min if y_max != y_min else 1.0
 
-        # Vertical grid: time ticks with labels, or plain spacing in index mode
+        font = cv2.FONT_HERSHEY_SIMPLEX
+
+        # Vertical ticks only on a time axis (index mode stays clean)
         if cfg.time_window:
             step = _nice_step(cfg.time_window / 5)
             k = 0
             while k * step <= cfg.time_window + 1e-9:
                 x = px + int(round(pw * (1 - k * step / cfg.time_window)))
-                cv2.line(bg, (x, py), (x, py + ph), t.grid_minor, 1, self._line_type)
+                cv2.line(bg, (x, py), (x, py + ph), t.grid_minor, 1, cv2.LINE_8)
                 label = "now" if k == 0 else f"-{_format_seconds(k * step)}"
-                tw = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.35, 1)[0][0]
+                tw = cv2.getTextSize(label, font, LABEL_SCALE, 1)[0][0]
+                tx = min(max(x - tw // 2, px), px + pw - tw)
                 cv2.putText(
-                    bg,
-                    label,
-                    (min(x - tw // 2, cfg.width - tw - 2), py + ph + 14),
-                    cv2.FONT_HERSHEY_SIMPLEX,
-                    0.35,
-                    t.axis_label,
-                    1,
-                    self._line_type,
+                    bg, label, (tx, py + ph + 16), font, LABEL_SCALE, t.axis_label, 1, cv2.LINE_AA
                 )
                 k += 1
-        else:
-            for x in range(0, pw + 1, cfg.grid_x_spacing):
-                cv2.line(bg, (px + x, py), (px + x, py + ph), t.grid_minor, 1, self._line_type)
 
-        # Horizontal grid + Y labels
-        n_div = cfg.grid_y_divisions
-        for i in range(n_div + 1):
-            frac = i / n_div
-            y_abs = py + int(frac * ph)
-
-            cv2.line(bg, (px, y_abs), (px + pw, y_abs), t.grid_major, 1, self._line_type)
-
-            y_val = (y_max - frac * y_range) if cfg.invert_y else (y_min + frac * y_range)
-            label = _format_number(y_val)
+        # Horizontal hairlines at round-number ticks, labels right-aligned to the plot
+        for value, label in _y_ticks(y_min, y_max, cfg.grid_y_divisions):
+            y_abs = int(round(self._value_to_y(np.array([value]), py, ph)[0]))
+            if y_abs < py or y_abs > py + ph:
+                continue
+            cv2.line(bg, (px, y_abs), (px + pw, y_abs), t.grid_major, 1, cv2.LINE_8)
+            tw = cv2.getTextSize(label, font, LABEL_SCALE, 1)[0][0]
             cv2.putText(
-                bg,
-                label,
-                (5, y_abs + 4),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.38,
-                t.axis_label,
-                1,
-                self._line_type,
+                bg, label, (px - tw - 8, y_abs + 4), font, LABEL_SCALE, t.axis_label, 1, cv2.LINE_AA
             )
 
         # Zero line
         if cfg.show_zero_line and y_min < 0 < y_max:
-            zero_frac = (y_max / y_range) if cfg.invert_y else (-y_min / y_range)
-            zero_y = py + int(zero_frac * ph)
-            cv2.line(bg, (px, zero_y), (px + pw, zero_y), t.grid_center, 2, self._line_type)
+            zero_y = int(round(self._value_to_y(np.array([0.0]), py, ph)[0]))
+            cv2.line(bg, (px, zero_y), (px + pw, zero_y), t.grid_center, 1, cv2.LINE_8)
+
+        # Baseline (no box: the gridlines already frame the data)
+        cv2.line(bg, (px, py + ph), (px + pw, py + ph), t.border, 1, cv2.LINE_8)
 
         # Threshold lines (dashed) with labels
         for th in self._thresholds:
             if not (y_min <= th.value <= y_max):
                 continue
             ty = int(self._value_to_y(np.array([th.value]), py, ph)[0])
-            for x in range(px, px + pw, 12):
-                cv2.line(bg, (x, ty), (min(x + 6, px + pw), ty), th.color, 1, self._line_type)
+            for x in range(px, px + pw, 10):
+                cv2.line(bg, (x, ty), (min(x + 5, px + pw), ty), th.color, 1, cv2.LINE_8)
             text = f"{th.label} {_format_number(th.value)}".strip()
             tw = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.35, 1)[0][0]
             cv2.putText(
@@ -258,23 +242,9 @@ class Renderer:
                 self._line_type,
             )
 
-        # Border
-        cv2.rectangle(bg, (px, py), (px + pw, py + ph), t.border, 1, self._line_type)
-
-        # Title
+        # Title, top-left
         if cfg.title:
-            ts = cv2.getTextSize(cfg.title, cv2.FONT_HERSHEY_SIMPLEX, 0.7, 1)[0]
-            tx = px + (pw - ts[0]) // 2
-            cv2.putText(
-                bg,
-                cfg.title,
-                (tx, py - 15),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.7,
-                t.title,
-                1,
-                self._line_type,
-            )
+            cv2.putText(bg, cfg.title, (px, 22), font, TITLE_SCALE, t.title, 1, cv2.LINE_AA)
 
         self._bg_cache = bg
 
@@ -311,14 +281,15 @@ class Renderer:
             x_last = px + int(fx[-1] * pw)
             pt = (x_last, int(self._value_to_y(np.array([latest]), py, ph)[0]))
 
+            rad = series.config.dot_radius
             if series.config.show_glow:
-                glow = tuple(max(0, min(255, c // 3)) for c in color)
-                cv2.circle(
-                    self._canvas, pt, series.config.dot_radius + 6, glow, -1, self._line_type
+                glow = tuple(
+                    c // 4 + b * 3 // 4 for c, b in zip(color, self._theme.bg, strict=True)
                 )
-
-            cv2.circle(self._canvas, pt, series.config.dot_radius, color, -1, self._line_type)
-            cv2.circle(self._canvas, pt, 2, (255, 255, 255), -1, self._line_type)
+                cv2.circle(self._canvas, pt, rad + 5, glow, -1, self._line_type)
+            # 2px ring in the surface color separates the marker from the line
+            cv2.circle(self._canvas, pt, rad + 2, self._theme.bg, -1, self._line_type)
+            cv2.circle(self._canvas, pt, rad, color, -1, self._line_type)
 
     def _value_to_y(self, values: np.ndarray, py: int, ph: int) -> np.ndarray:
         """Map data values to pixel rows (clipped to the plot area)."""
@@ -330,73 +301,58 @@ class Renderer:
     # ──────────────────────────────────────────────────────
     # Legend
     # ──────────────────────────────────────────────────────
-    def _draw_legend(self, series_map: dict, order: list, x: int, y: int) -> None:
-        t = self._theme
-        entries = []
-        for name in order:
-            if name in series_map:
-                s = series_map[name]
-                entries.append((s.config.label or name, s.config.color))
+    def _draw_header(
+        self, series_map: dict, order: list, x0: int, baseline: int, right: int
+    ) -> None:
+        """One row above the plot: a short color key, the label, the latest value.
 
-        if not entries:
-            return
-
+        Text stays in ink colors; the color key carries identity.
+        """
+        cfg, t = self._config, self._theme
         font = cv2.FONT_HERSHEY_SIMPLEX
-        scale, line_h = 0.4, 20
-        max_w = max(cv2.getTextSize(e[0], font, scale, 1)[0][0] for e in entries)
-        box_w = max_w + 35
-        box_h = len(entries) * line_h + 10
-
-        # Semi-transparent overlay
-        overlay = self._canvas[y : y + box_h, x : x + box_w].copy()
-        bg_rect = np.full_like(overlay, t.legend_bg, dtype=np.uint8)
-        blended = cv2.addWeighted(bg_rect, t.legend_alpha, overlay, 1.0 - t.legend_alpha, 0)
-        self._canvas[y : y + box_h, x : x + box_w] = blended
-
-        cv2.rectangle(self._canvas, (x, y), (x + box_w, y + box_h), t.border, 1, self._line_type)
-
-        for i, (label, color) in enumerate(entries):
-            cy = y + 15 + i * line_h
-            cv2.line(self._canvas, (x + 8, cy - 3), (x + 22, cy - 3), color, 2, self._line_type)
-            cv2.putText(
-                self._canvas, label, (x + 28, cy), font, scale, t.axis_label, 1, self._line_type
-            )
-
-    # ──────────────────────────────────────────────────────
-    # Current values
-    # ──────────────────────────────────────────────────────
-    def _draw_current_values(self, series_map: dict, order: list, right_x: int, top_y: int) -> None:
-        font = cv2.FONT_HERSHEY_SIMPLEX
-        y_offset = 0
-
-        for name in order:
-            if name not in series_map:
+        names = [n for n in order if n in series_map]
+        show_label = cfg.show_legend or len(names) > 1
+        x = x0
+        for name in names:
+            s = series_map[name]
+            label = (s.config.label or name) if show_label else ""
+            value = ""
+            if s.config.show_value:
+                v = s.latest
+                value = "-" if np.isnan(v) else _format_number(v)
+            if not label and not value:
                 continue
-            series = series_map[name]
-            if not series.config.show_value:
-                continue
-
-            val = series.latest
-            text = "---" if np.isnan(val) else _format_number(val)
-            label = series.config.label or name
-            display = f"{label}: {text}"
-
-            ts = cv2.getTextSize(display, font, 0.45, 1)[0]
-            tx = right_x - ts[0] - 10
-            ty = top_y - 8 - y_offset
-
-            if ty > 10:
+            lw = cv2.getTextSize(label, font, LABEL_SCALE, 1)[0][0] if label else 0
+            vw = cv2.getTextSize(value, font, VALUE_SCALE, 1)[0][0] if value else 0
+            width = 14 + lw + (6 if label and value else 0) + vw
+            if x + width > right:
+                break  # no room: drop the rest rather than overlap
+            cv2.line(self._canvas, (x, baseline - 4), (x + 9, baseline - 4), s.config.color, 2)
+            cx = x + 14
+            if label:
                 cv2.putText(
                     self._canvas,
-                    display,
-                    (tx, ty),
+                    label,
+                    (cx, baseline),
                     font,
-                    0.45,
-                    series.config.color,
+                    LABEL_SCALE,
+                    t.axis_label,
                     1,
-                    self._line_type,
+                    cv2.LINE_AA,
                 )
-                y_offset += 18
+                cx += lw + 6
+            if value:
+                cv2.putText(
+                    self._canvas,
+                    value,
+                    (cx, baseline),
+                    font,
+                    VALUE_SCALE,
+                    t.value_text,
+                    1,
+                    cv2.LINE_AA,
+                )
+            x += width + 18
 
     # ──────────────────────────────────────────────────────
     # Mouse tooltip
@@ -420,14 +376,12 @@ class Renderer:
         if not (px <= mx <= px + pw and py <= my <= py + ph):
             return
 
-        # Vertical crosshair
-        cv2.line(self._canvas, (mx, py), (mx, py + ph), t.grid_center, 1, self._line_type)
+        # Crosshair
+        cv2.line(self._canvas, (mx, py), (mx, py + ph), t.grid_center, 1, cv2.LINE_8)
 
-        # For each series, find the value at this X position
         font = cv2.FONT_HERSHEY_SIMPLEX
-        y_off = 0
-
         frac = (mx - px) / pw
+        rows = []  # (color, label, value text)
         for name, (fx, data) in views.items():
             series = series_map[name]
             # nearest sample at or after the mouse x
@@ -435,28 +389,64 @@ class Renderer:
             val = data[idx]
             if np.isnan(val):
                 continue
-
-            # Map value to Y pixel
-            y_range = self._display_y_max - self._display_y_min
-            if y_range == 0:
-                y_range = 1.0
-            y_norm = np.clip((val - self._display_y_min) / y_range, 0, 1)
-            y_pixel = int(py + (1.0 - y_norm) * ph) if cfg.invert_y else int(py + y_norm * ph)
-
-            # Draw dot at intersection
+            y_pixel = int(self._value_to_y(np.array([val]), py, ph)[0])
+            cv2.circle(self._canvas, (mx, y_pixel), 6, t.bg, -1, self._line_type)
             cv2.circle(self._canvas, (mx, y_pixel), 4, series.config.color, -1, self._line_type)
+            rows.append((series.config.color, series.config.label or name, _format_number(val)))
+        if not rows:
+            return
 
-            # Tooltip text
-            text = f"{series.config.label or name}: {_format_number(val)}"
-            tx = mx + 10
-            ty = py + 20 + y_off
-            if tx + 150 > px + pw:
-                tx = mx - 150
-
+        # Card: optional time line, then swatch + label + value per series
+        header = None
+        if cfg.time_window:
+            ago = (1.0 - frac) * cfg.time_window
+            header = "now" if ago < 1e-3 else f"-{_format_seconds(round(ago, 2))}"
+        line_h, pad = 18, 8
+        label_w = max(cv2.getTextSize(r[1], font, LABEL_SCALE, 1)[0][0] for r in rows)
+        value_w = max(cv2.getTextSize(r[2], font, LABEL_SCALE, 1)[0][0] for r in rows)
+        w = pad * 2 + 14 + label_w + 12 + value_w
+        h = pad * 2 + line_h * (len(rows) + (header is not None)) - 4
+        bx = mx + 12 if mx + 12 + w <= px + pw else mx - 12 - w
+        by = py + 8
+        cv2.rectangle(self._canvas, (bx, by), (bx + w, by + h), t.legend_bg, -1)
+        cv2.rectangle(self._canvas, (bx, by), (bx + w, by + h), t.grid_center, 1)
+        ty = by + pad + 10
+        if header is not None:
             cv2.putText(
-                self._canvas, text, (tx, ty), font, 0.38, series.config.color, 1, self._line_type
+                self._canvas,
+                header,
+                (bx + pad, ty),
+                font,
+                LABEL_SCALE,
+                t.axis_label,
+                1,
+                cv2.LINE_AA,
             )
-            y_off += 16
+            ty += line_h
+        for color, label, value in rows:
+            cv2.rectangle(self._canvas, (bx + pad, ty - 8), (bx + pad + 8, ty), color, -1)
+            cv2.putText(
+                self._canvas,
+                label,
+                (bx + pad + 14, ty),
+                font,
+                LABEL_SCALE,
+                t.axis_label,
+                1,
+                cv2.LINE_AA,
+            )
+            vw = cv2.getTextSize(value, font, LABEL_SCALE, 1)[0][0]
+            cv2.putText(
+                self._canvas,
+                value,
+                (bx + w - pad - vw, ty),
+                font,
+                LABEL_SCALE,
+                t.value_text,
+                1,
+                cv2.LINE_AA,
+            )
+            ty += line_h
 
     # ──────────────────────────────────────────────────────
     # Status bar
@@ -471,14 +461,14 @@ class Renderer:
         if cfg.show_fps:
             parts.append(f"{fps:.0f} FPS")
         if paused:
-            parts.append("|| PAUSED")
+            parts.append("PAUSED")
         if status_text:
             parts.append(status_text)
 
         # Left side: hints
         if cfg.show_shortcuts_hint:
             hint = "[S]ave [E]xport [P]ause [R]eset [Q]uit"
-            cv2.putText(self._canvas, hint, (8, y), font, 0.33, t.fps_text, 1, self._line_type)
+            cv2.putText(self._canvas, hint, (8, y), font, 0.33, t.fps_text, 1, cv2.LINE_AA)
 
         # Right side: FPS + status
         right_text = " | ".join(parts)
@@ -583,6 +573,23 @@ def _decimate_minmax(
     hi = np.fmax.reduceat(data, starts)
     col = np.minimum(np.floor(fx[starts] * columns), columns - 1)
     return np.repeat((col + 0.5) / columns, 2), np.column_stack((lo, hi)).ravel()
+
+
+def _y_ticks(lo: float, hi: float, target: int) -> list[tuple[float, str]]:
+    """Round-number ticks covering [lo, hi], about ``target`` of them, uniform decimals."""
+    if not (np.isfinite(lo) and np.isfinite(hi)) or hi <= lo:
+        return []
+    span, target = hi - lo, max(target, 2)
+    mag = 10 ** np.floor(np.log10(span / target))
+    # the 1/2/5 step whose tick count lands closest to the target
+    step = float(min((m * mag for m in (1, 2, 5, 10)), key=lambda st: abs(span / st - target)))
+    decimals = max(0, -int(np.floor(np.log10(step))))
+    first = np.ceil(lo / step - 1e-9) * step
+    ticks = []
+    for v in np.arange(first, hi + step * 1e-6, step):
+        v = 0.0 if abs(v) < step * 1e-6 else float(v)  # no "-0.0"
+        ticks.append((v, f"{v:,.{decimals}f}"))
+    return ticks
 
 
 def _nice_step(raw: float) -> float:
